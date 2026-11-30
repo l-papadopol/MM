@@ -36,6 +36,9 @@ file(GLOB_RECURSE QLOG_SOURCES CONFIGURE_DEPENDS
     ui/*.h ui/*.cpp ui/*.ui)
 add_executable(qlog-madmodem
     MadModemQLog.cpp LogbookWindow.cpp LogbookWindow.h
+    ${PROJECT_SOURCE_DIR}/logbook/AdifLogbook.cpp
+    ${PROJECT_SOURCE_DIR}/utils/CockpitTheme.cpp
+    ${PROJECT_SOURCE_DIR}/utils/WindowResize.cpp
     ${QLOG_SOURCES} res/res.qrc res/icons/icons.qrc res/flags/flags.qrc)
 set_target_properties(qlog-madmodem PROPERTIES AUTOMOC ON AUTOUIC ON AUTORCC ON
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"

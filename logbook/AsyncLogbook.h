@@ -29,9 +29,20 @@ public:
     void setChangeHandler(std::function<void()> handler) { m_changeHandler = std::move(handler); }
     bool usesQLog() const { return m_qlog.available(); }
 
-    void openQLog(Completion done) {
-        submit(++m_sequence, [this](AdifLogbook &, QString &error) {
-            return m_qlog.open(error) ? 0 : -1;
+    void openQLog(const QJsonObject &appearance, Completion done) {
+        submit(++m_sequence, [this, appearance](AdifLogbook &, QString &error) {
+            return m_qlog.open(appearance, error) ? 0 : -1;
+        }, std::move(done));
+    }
+
+    void updateQLogAppearance(const QJsonObject &appearance) {
+        if (!usesQLog()) return;
+        m_queue.post([this, appearance] { m_qlog.updateAppearance(appearance); });
+    }
+
+    void migrateLegacy(const QString &path, const QString &station, const QString &grid, Completion done) {
+        submit(++m_sequence, [this, path, station, grid](AdifLogbook &, QString &error) {
+            return m_qlog.migrateLegacy(path, station, grid, error);
         }, std::move(done));
     }
 

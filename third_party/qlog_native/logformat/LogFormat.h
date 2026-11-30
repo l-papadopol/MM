@@ -4,6 +4,7 @@
 #include <QtCore>
 #include <QMap>
 #include <QSqlQuery>
+#include <QSqlDatabase>
 
 #include "core/LogLocale.h"
 #include "data/StationProfile.h"
@@ -58,7 +59,9 @@ public:
                             unsigned long *errors,
                             QSet<uint> *importedEntities = nullptr,
                             bool callerOwnsTransaction = false,
-                            QSqlRecord *insertedRecord = nullptr);
+                            QSqlRecord *insertedRecord = nullptr,
+                            bool allowUnknownStation = false,
+                            QSqlDatabase database = QSqlDatabase::database());
     void runQSLImport(QSLFrom fromService, const bool *canceled = nullptr);
     void runDXCCCreditImport();
     long runExport();

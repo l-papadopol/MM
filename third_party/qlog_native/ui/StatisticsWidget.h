@@ -24,7 +24,6 @@ class StatisticsWidget : public QWidget
 public slots:
     void mainStatChanged(int);
     void dateRangeCheckBoxChanged(int);
-    void changeTheme(int, bool isDark);
     void refreshWidget();
 
 private slots:

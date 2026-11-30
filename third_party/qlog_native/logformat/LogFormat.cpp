@@ -285,7 +285,9 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
                                    unsigned long *errors,
                                    QSet<uint> *importedEntities,
                                    bool callerOwnsTransaction,
-                                   QSqlRecord *insertedRecord)
+                                   QSqlRecord *insertedRecord,
+                                   bool allowUnknownStation,
+                                   QSqlDatabase database)
 {
     FCT_IDENTIFICATION;
 
@@ -299,8 +301,8 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
     *warnings = 0L;
     unsigned long processedRec = 0;
 
-    QSqlQuery dupQuery;
-    QSqlQuery insertQuery;
+    QSqlQuery dupQuery(database);
+    QSqlQuery insertQuery(database);
 
     // It is important to use callsign index here
     if ( ! dupQuery.prepare("SELECT * FROM contacts "
@@ -316,9 +318,9 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
 
 
     if ( !callerOwnsTransaction )
-        QSqlDatabase::database().transaction();
+        database.transaction();
 
-    QSqlTableModel model;
+    QSqlTableModel model(nullptr, database);
     model.setTable("contacts");
     model.removeColumn(model.fieldIndex("id"));
     QSqlRecord record = model.record();
@@ -389,7 +391,7 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
         }
     };
 
-    if ( !insertQuery.prepare( QSqlDatabase::database().driver()->sqlStatement(QSqlDriver::InsertStatement,
+    if ( !insertQuery.prepare( database.driver()->sqlStatement(QSqlDriver::InsertStatement,
                                                                                "contacts",
                                                                                record,
                                                                                true)) )
@@ -658,15 +660,15 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
             // default is disabled
             if ( myCallString.isEmpty() )
             {
-                // no Station Callsign = ERROR
                 writeImportLog(importLogStream,
-                               ERROR_SEVERITY,
+                               allowUnknownStation ? WARNING_SEVERITY : ERROR_SEVERITY,
                                errors,
                                warnings,
                                processedRec,
                                record,
                                tr("no Station Callsign present"));
-                continue;
+                if (!allowUnknownStation)
+                    continue;
             }
             else
             {
@@ -800,7 +802,7 @@ unsigned long LogFormat::runImport(QTextStream& importLogStream,
     emit finished(count);
 
     if ( !callerOwnsTransaction )
-        QSqlDatabase::database().commit();
+        database.commit();
 
     this->importEnd();
 

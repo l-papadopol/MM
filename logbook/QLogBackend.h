@@ -2,6 +2,7 @@
 #pragma once
 
 #include "AdifLogbook.h"
+#include <QJsonObject>
 
 class QLogBackend
 {
@@ -11,7 +12,9 @@ public:
 
     static QLogBackend bundled();
     bool available() const;
-    bool open(QString &error) const;
+    bool open(const QJsonObject &appearance, QString &error) const;
+    void updateAppearance(const QJsonObject &appearance) const;
+    int migrateLegacy(const QString &path, const QString &station, const QString &grid, QString &error) const;
     bool read(AdifLogbook &snapshot, QString &revision, QString &error) const;
     int append(const LogbookEntry &entry, LogbookEntry &committed, QString &revision, QString &error) const;
 

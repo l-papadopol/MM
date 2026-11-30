@@ -37,6 +37,7 @@ private slots:
     void userListUpdate(QWidget *w);
 
 signals:
+    void configurationRequested();
     void prepareQSOInfo(QString, QString);
     void userListUpdated(QList<KSTUsersInfo>);
 

@@ -115,7 +115,7 @@
         </message>
         <message>
             <source>No User Filter</source>
-            <translation>Nessun filtro utente</translation>
+            <translation>Nessun filtro personalizzato</translation>
         </message>
         <message>
             <source>eQSL confirmations are not accepted for %1.</source>
@@ -415,7 +415,7 @@
         <name>CabrilloFormat</name>
         <message>
             <source>All Bands</source>
-            <translation>Tutte le Bande</translation>
+            <translation>Tutte le bande</translation>
         </message>
         <message>
             <source>2m (144 MHz)</source>
@@ -756,7 +756,7 @@
         </message>
         <message>
             <source>Connect</source>
-            <translation>Connette</translation>
+            <translation>Connetti</translation>
         </message>
         <message>
             <source>New</source>
@@ -968,7 +968,7 @@
         </message>
         <message>
             <source>No User Filter</source>
-            <translation>Nessun filtro utente</translation>
+            <translation>Nessun filtro personalizzato</translation>
         </message>
         <message>
             <source>Any Band (Entity Level)</source>
@@ -996,7 +996,7 @@
         </message>
         <message>
             <source>Callsign</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>Band</source>
@@ -1289,7 +1289,7 @@
         </message>
         <message>
             <source>My Callsign</source>
-            <translation>Mio Indicativo</translation>
+            <translation>Nominativo di stazione</translation>
         </message>
         <message>
             <source>All Log Callsigns</source>
@@ -1476,7 +1476,7 @@
         </message>
         <message>
             <source>My Callsign</source>
-            <translation>Mio Indicativo</translation>
+            <translation>Nominativo di stazione</translation>
         </message>
         <message>
             <source>Export only QSOs that match the selected My Gridsquare</source>
@@ -1484,7 +1484,7 @@
         </message>
         <message>
             <source>My Gridsquare</source>
-            <translation>Mia Griglia</translation>
+            <translation>Locatore di stazione</translation>
         </message>
         <message>
             <source>Export only QSOs that match the selected QSL Send Via value</source>
@@ -1601,6 +1601,10 @@
         <message>
             <source>%1 Files (%2);;All Files (*)</source>
             <translation>File %1 (%2);;Tutti i file (*)</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Annulla</translation>
         </message>
     </context>
     <context>
@@ -2214,7 +2218,7 @@
         </message>
         <message>
             <source>Call</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>RSTs</source>
@@ -2965,7 +2969,7 @@
         </message>
         <message>
             <source>Callsign</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>Gridsquare</source>
@@ -2993,11 +2997,11 @@
         </message>
         <message>
             <source>All Bands</source>
-            <translation>Tutte le Bande</translation>
+            <translation>Tutte le bande</translation>
         </message>
         <message>
             <source>All Modes</source>
-            <translation>Tutte le modalità</translation>
+            <translation>Tutti i modi</translation>
         </message>
         <message>
             <source>All Countries</source>
@@ -3005,7 +3009,7 @@
         </message>
         <message>
             <source>No User Filter</source>
-            <translation>Nessun filtro utente</translation>
+            <translation>Nessun filtro personalizzato</translation>
         </message>
         <message>
             <source>QLog Warning</source>
@@ -3445,6 +3449,58 @@
             <source>QSO not saved</source>
             <translation>QSO non salvato</translation>
         </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>&amp;File</translation>
+        </message>
+        <message>
+            <source>&amp;Contest</source>
+            <translation>&amp;Contest</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Annulla</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Commento</translation>
+        </message>
+        <message>
+            <source>&amp;Save</source>
+            <translation>&amp;Salva</translation>
+        </message>
+        <message>
+            <source>&amp;Reset</source>
+            <translation>&amp;Azzera</translation>
+        </message>
+        <message>
+            <source>&amp;Web</source>
+            <translation>&amp;Web</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Dettagli</translation>
+        </message>
+        <message>
+            <source>Propagation mode</source>
+            <translation>Modo di propagazione</translation>
+        </message>
+        <message>
+            <source>My station</source>
+            <translation>La mia stazione</translation>
+        </message>
+        <message>
+            <source>Station locator</source>
+            <translation>Locatore di stazione</translation>
+        </message>
+        <message>
+            <source>Contest</source>
+            <translation>Contest</translation>
+        </message>
+        <message>
+            <source>Enter both callsigns and the frequency or band.</source>
+            <translation>Inserisci entrambi i nominativi e la frequenza o la banda.</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>
@@ -3733,7 +3789,7 @@ Aggiornamento elenco club non riuscito. Impossibile rimuovere i vecchi record</t
         </message>
         <message>
             <source>My Gridsquare</source>
-            <translation>Mia Griglia</translation>
+            <translation>Locatore di stazione</translation>
         </message>
         <message>
             <source>Operator Name</source>
@@ -4045,7 +4101,7 @@ Aggiornamento elenco club non riuscito. Impossibile rimuovere i vecchi record</t
         </message>
         <message>
             <source>My Callsign</source>
-            <translation>Mio Indicativo</translation>
+            <translation>Nominativo di stazione</translation>
         </message>
         <message>
             <source>Station Profile</source>
@@ -4366,6 +4422,10 @@ Aggiornamento elenco club non riuscito. Impossibile rimuovere i vecchi record</t
             <source>Mark printed/exported QSOs as sent?</source>
             <translation>Contrassegnare i QSO stampati/esportati come inviati?</translation>
         </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Nominativo</translation>
+        </message>
     </context>
     <context>
         <name>QSODetailDialog</name>
@@ -4391,7 +4451,7 @@ Aggiornamento elenco club non riuscito. Impossibile rimuovere i vecchi record</t
         </message>
         <message>
             <source>Callsign</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>TX: </source>
@@ -5254,11 +5314,11 @@ Questa settimana e Questo mese comprendono il periodo fino a oggi incluso.</tran
         </message>
         <message>
             <source>My Callsign</source>
-            <translation>Mio Indicativo</translation>
+            <translation>Nominativo di stazione</translation>
         </message>
         <message>
             <source>My Gridsquare</source>
-            <translation>Mia Griglia</translation>
+            <translation>Locatore di stazione</translation>
         </message>
         <message>
             <source>My Rig</source>
@@ -5310,7 +5370,7 @@ Questa settimana e Questo mese comprendono il periodo fino a oggi incluso.</tran
         </message>
         <message>
             <source>No User Filter</source>
-            <translation>Nessun filtro utente</translation>
+            <translation>Nessun filtro personalizzato</translation>
         </message>
         <message>
             <source>Year</source>
@@ -5408,7 +5468,7 @@ Questa settimana e Questo mese comprendono il periodo fino a oggi incluso.</tran
         </message>
         <message>
             <source>My Callsign</source>
-            <translation>Mio Indicativo</translation>
+            <translation>Nominativo di stazione</translation>
         </message>
         <message>
             <source>Gridsquare</source>
@@ -5536,7 +5596,7 @@ Questa settimana e Questo mese comprendono il periodo fino a oggi incluso.</tran
         </message>
         <message>
             <source>Callsign</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>Mode</source>
@@ -5575,7 +5635,7 @@ Questa settimana e Questo mese comprendono il periodo fino a oggi incluso.</tran
         <name>UserListModel</name>
         <message>
             <source>Callsign</source>
-            <translation>Indicativo</translation>
+            <translation>Nominativo</translation>
         </message>
         <message>
             <source>Gridsquare</source>

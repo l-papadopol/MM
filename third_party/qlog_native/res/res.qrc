@@ -59,5 +59,6 @@
         <file>i18n/qlog_de.qm</file>
         <file>i18n/qlog_fr.qm</file>
         <file>i18n/qlog_cs.qm</file>
+        <file>i18n/qlog_no.qm</file>
 </qresource>
 </RCC>

@@ -3049,6 +3049,182 @@
             <source>None</source>
             <translation>Keine</translation>
         </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>&amp;Datei</translation>
+        </message>
+        <message>
+            <source>&amp;Import ADIF…</source>
+            <translation>ADIF &amp;importieren…</translation>
+        </message>
+        <message>
+            <source>&amp;Export ADIF…</source>
+            <translation>ADIF &amp;exportieren…</translation>
+        </message>
+        <message>
+            <source>&amp;Close</source>
+            <translation>&amp;Schließen</translation>
+        </message>
+        <message>
+            <source>&amp;Add QSO…</source>
+            <translation>&amp;Neues QSO…</translation>
+        </message>
+        <message>
+            <source>&amp;Station profiles…</source>
+            <translation>&amp;Stationsprofile…</translation>
+        </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Rufzeichen</translation>
+        </message>
+        <message>
+            <source>&amp;Contest</source>
+            <translation>&amp;Contest</translation>
+        </message>
+        <message>
+            <source>&amp;Awards</source>
+            <translation>&amp;Diplome</translation>
+        </message>
+        <message>
+            <source>&amp;Online and QSL</source>
+            <translation>&amp;Online und QSL</translation>
+        </message>
+        <message>
+            <source>&amp;Accounts…</source>
+            <translation>&amp;Konten…</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>&amp;Ansicht</translation>
+        </message>
+        <message>
+            <source>Station statistics</source>
+            <translation>Stationsstatistik</translation>
+        </message>
+        <message>
+            <source>ON4KST chat</source>
+            <translation>ON4KST-Chat</translation>
+        </message>
+        <message>
+            <source>Username</source>
+            <translation>Benutzername</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>Passwort</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Name</translation>
+        </message>
+        <message>
+            <source>Locator</source>
+            <translation>Locator</translation>
+        </message>
+        <message>
+            <source>Location</source>
+            <translation>Ort</translation>
+        </message>
+        <message>
+            <source>Country</source>
+            <translation>Land</translation>
+        </message>
+        <message>
+            <source>Station profile</source>
+            <translation>Stationsprofil</translation>
+        </message>
+        <message>
+            <source>Report sent</source>
+            <translation>Gesendeter Rapport</translation>
+        </message>
+        <message>
+            <source>Report received</source>
+            <translation>Empfangener Rapport</translation>
+        </message>
+        <message>
+            <source>Mode</source>
+            <translation>Betriebsart</translation>
+        </message>
+        <message>
+            <source>Frequency (MHz)</source>
+            <translation>Frequenz (MHz)</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Kommentar</translation>
+        </message>
+        <message>
+            <source>Time (UTC)</source>
+            <translation>Zeit (UTC)</translation>
+        </message>
+        <message>
+            <source>&amp;Save</source>
+            <translation>&amp;Speichern</translation>
+        </message>
+        <message>
+            <source>&amp;Reset</source>
+            <translation>&amp;Zurücksetzen</translation>
+        </message>
+        <message>
+            <source>&amp;Web</source>
+            <translation>&amp;Web</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Details</translation>
+        </message>
+        <message>
+            <source>Band</source>
+            <translation>Band</translation>
+        </message>
+        <message>
+            <source>Propagation mode</source>
+            <translation>Ausbreitungsart</translation>
+        </message>
+        <message>
+            <source>My station</source>
+            <translation>Meine Station</translation>
+        </message>
+        <message>
+            <source>Station callsign</source>
+            <translation>Stationsrufzeichen</translation>
+        </message>
+        <message>
+            <source>Station locator</source>
+            <translation>Stationslocator</translation>
+        </message>
+        <message>
+            <source>No station profile</source>
+            <translation>Kein Stationsprofil</translation>
+        </message>
+        <message>
+            <source>Contest</source>
+            <translation>Contest</translation>
+        </message>
+        <message>
+            <source>Contest ID</source>
+            <translation>Wettbewerbs-ID</translation>
+        </message>
+        <message>
+            <source>Exchange sent</source>
+            <translation>Gesendeter Austausch</translation>
+        </message>
+        <message>
+            <source>Exchange received</source>
+            <translation>Empfangener Austausch</translation>
+        </message>
+        <message>
+            <source>QSO not saved</source>
+            <translation>QSO nicht gespeichert</translation>
+        </message>
+        <message>
+            <source>Enter both callsigns and the frequency or band.</source>
+            <translation>Beide Rufzeichen und die Frequenz oder das Band eingeben.</translation>
+        </message>
+        <message>
+            <source>QSO saved</source>
+            <translation>QSO gespeichert</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>
@@ -3965,6 +4141,10 @@
             <source>Mark printed/exported QSOs as sent?</source>
             <translation>Gedruckte/exportierte QSOs als gesendet markieren?</translation>
         </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Rufzeichen</translation>
+        </message>
     </context>
     <context>
         <name>QSODetailDialog</name>
@@ -4375,6 +4555,10 @@
         <message>
             <source>&amp;Edit</source>
             <translation>B&amp;earbeiten</translation>
+        </message>
+        <message>
+            <source>Rig</source>
+            <translation>Funkgerät</translation>
         </message>
     </context>
     <context>
@@ -5015,6 +5199,10 @@ Diese Woche und Dieser Monat umfassen den Zeitraum bis einschließlich heute.</t
         <message>
             <source>Comment</source>
             <translation>Kommentar</translation>
+        </message>
+        <message>
+            <source>Azimuth</source>
+            <translation>Azimut</translation>
         </message>
     </context>
 </TS>

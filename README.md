@@ -56,12 +56,15 @@ Crediti completi in [AUTHORS.md](AUTHORS.md).
 ## Registro QLog
 
 MadModem avvia QLog in background e apre la sua finestra con **Ctrl+L**.
-I QSO e gli indicatori di attività usano il database SQLite di QLog. Per
-importare un registro esistente o esportare ADIF, usa il menu **Logbook**
-della finestra QLog.
+I QSO e gli indicatori di attività usano il database SQLite di QLog. Al
+primo avvio, MadModem legge il percorso ADIF salvato nelle impostazioni
+precedenti o cerca il consueto `logbook.adi`. L'importazione avviene in
+background. Il file ADIF resta disponibile e le importazioni successive
+si avviano dal menu **File** di QLog.
 
-La finestra mantiene la tabella e i dialoghi originali di QLog per ricerca,
-filtri e colonne, ADIF, Cabrillo, diplomi e QSL. Il menu **Online and QSL**
+La finestra mostra la tabella e i filtri nativi di QLog con l'inserimento
+dei QSO nel pannello sottostante. Riprende tema, font e lingua da MadModem.
+Il menu **Online and QSL**
 gestisce HamQTH, QRZ.com, LoTW, eQSL, Club Log, HRDLog.net, Cloudlog e Wavelog.
 **View** apre i pannelli statistiche e ON4KST. Le password e le chiavi API
 sono gestite dal portachiavi del sistema operativo.

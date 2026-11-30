@@ -5,6 +5,7 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QScopeGuard>
 #include "Data.h"
 #include "data/Callsign.h"
 #include "core/debug.h"
@@ -1463,6 +1464,7 @@ DxccEntity Data::lookupDxcc(const QString &callsign)
 DxccEntity Data::lookupDxccAD1C(const QString &callsign)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryDXCC.finish(); });
     qCDebug(function_parameters) << callsign;
 
     const QString normalizedCallsign = callsign.trimmed().toUpper();
@@ -1583,6 +1585,7 @@ DxccEntity Data::lookupDxccAD1C(const QString &callsign)
 DxccEntity Data::lookupDxccIDAD1C(const int dxccID)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryDXCCIDAD1C.finish(); });
 
     qCDebug(function_parameters) << dxccID;
 
@@ -1627,6 +1630,7 @@ DxccEntity Data::lookupDxccIDAD1C(const int dxccID)
 DxccEntity Data::lookupDxccIDClublog(const int dxccID)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryDXCCIDClublog.finish(); });
 
     qCDebug(function_parameters) << dxccID;
 
@@ -1694,6 +1698,7 @@ DxccEntity Data::lookupDxccID(const int dxccID, const QString &callsign)
 DxccEntity Data::lookupDxccClublog(const QString &callsign, const QDateTime &date)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryDXCCClublog.finish(); });
 
     qCDebug(function_parameters) << callsign;
 
@@ -1801,6 +1806,7 @@ DxccEntity Data::lookupDxccClublog(const QString &callsign, const QDateTime &dat
 SOTAEntity Data::lookupSOTA(const QString &SOTACode)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { querySOTA.finish(); });
 
     if ( ! isSOTAQueryValid )
     {
@@ -1853,6 +1859,7 @@ SOTAEntity Data::lookupSOTA(const QString &SOTACode)
 POTAEntity Data::lookupPOTA(const QString &POTACode)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryPOTA.finish(); });
 
     if ( ! isPOTAQueryValid )
     {
@@ -1895,6 +1902,7 @@ POTAEntity Data::lookupPOTA(const QString &POTACode)
 WWFFEntity Data::lookupWWFF(const QString &reference)
 {
     FCT_IDENTIFICATION;
+    const auto finishQuery = qScopeGuard([this] { queryWWFF.finish(); });
 
     if ( ! isWWFFQueryValid )
     {

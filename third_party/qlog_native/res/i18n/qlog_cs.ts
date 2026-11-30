@@ -3040,7 +3040,7 @@
         <name>LogbookWindow</name>
         <message>
             <source>&amp;Logbook</source>
-            <translation>&amp;Logbook</translation>
+            <translation>&amp;Deník</translation>
         </message>
         <message>
             <source>&amp;Awards</source>
@@ -3105,6 +3105,178 @@
         <message>
             <source>None</source>
             <translation>Žádné</translation>
+        </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>&amp;Soubor</translation>
+        </message>
+        <message>
+            <source>&amp;Import ADIF…</source>
+            <translation>&amp;Importovat ADIF…</translation>
+        </message>
+        <message>
+            <source>&amp;Export ADIF…</source>
+            <translation>&amp;Exportovat ADIF…</translation>
+        </message>
+        <message>
+            <source>&amp;Close</source>
+            <translation>&amp;Zavřít</translation>
+        </message>
+        <message>
+            <source>&amp;Add QSO…</source>
+            <translation>&amp;Přidat QSO…</translation>
+        </message>
+        <message>
+            <source>&amp;Station profiles…</source>
+            <translation>&amp;Profily stanice…</translation>
+        </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Značka</translation>
+        </message>
+        <message>
+            <source>&amp;Contest</source>
+            <translation>&amp;Závod</translation>
+        </message>
+        <message>
+            <source>&amp;Online and QSL</source>
+            <translation>&amp;Online a QSL</translation>
+        </message>
+        <message>
+            <source>&amp;Accounts…</source>
+            <translation>&amp;Účty…</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>&amp;Zobrazení</translation>
+        </message>
+        <message>
+            <source>Station statistics</source>
+            <translation>Statistiky stanice</translation>
+        </message>
+        <message>
+            <source>ON4KST chat</source>
+            <translation>ON4KST chat</translation>
+        </message>
+        <message>
+            <source>Username</source>
+            <translation>Uživatelské jméno</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>Heslo</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Jméno</translation>
+        </message>
+        <message>
+            <source>Locator</source>
+            <translation>Lokátor</translation>
+        </message>
+        <message>
+            <source>Location</source>
+            <translation>Místo</translation>
+        </message>
+        <message>
+            <source>Country</source>
+            <translation>Země</translation>
+        </message>
+        <message>
+            <source>Station profile</source>
+            <translation>Profil stanice</translation>
+        </message>
+        <message>
+            <source>Report sent</source>
+            <translation>Odeslaný report</translation>
+        </message>
+        <message>
+            <source>Report received</source>
+            <translation>Přijatý report</translation>
+        </message>
+        <message>
+            <source>Mode</source>
+            <translation>Mód</translation>
+        </message>
+        <message>
+            <source>Frequency (MHz)</source>
+            <translation>Frekvence (MHz)</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Komentář</translation>
+        </message>
+        <message>
+            <source>Time (UTC)</source>
+            <translation>Čas (UTC)</translation>
+        </message>
+        <message>
+            <source>&amp;Save</source>
+            <translation>&amp;Uložit</translation>
+        </message>
+        <message>
+            <source>&amp;Reset</source>
+            <translation>&amp;Vymazat</translation>
+        </message>
+        <message>
+            <source>&amp;Web</source>
+            <translation>&amp;Web</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Podrobnosti</translation>
+        </message>
+        <message>
+            <source>Band</source>
+            <translation>Pásmo</translation>
+        </message>
+        <message>
+            <source>Propagation mode</source>
+            <translation>Druh šíření</translation>
+        </message>
+        <message>
+            <source>My station</source>
+            <translation>Moje stanice</translation>
+        </message>
+        <message>
+            <source>Station callsign</source>
+            <translation>Značka stanice</translation>
+        </message>
+        <message>
+            <source>Station locator</source>
+            <translation>Lokátor stanice</translation>
+        </message>
+        <message>
+            <source>No station profile</source>
+            <translation>Žádný profil stanice</translation>
+        </message>
+        <message>
+            <source>Contest</source>
+            <translation>Závod</translation>
+        </message>
+        <message>
+            <source>Contest ID</source>
+            <translation>ID závodu</translation>
+        </message>
+        <message>
+            <source>Exchange sent</source>
+            <translation>Odeslaný kód</translation>
+        </message>
+        <message>
+            <source>Exchange received</source>
+            <translation>Přijatý kód</translation>
+        </message>
+        <message>
+            <source>QSO not saved</source>
+            <translation>QSO nebylo uloženo</translation>
+        </message>
+        <message>
+            <source>Enter both callsigns and the frequency or band.</source>
+            <translation>Zadejte obě značky a frekvenci nebo pásmo.</translation>
+        </message>
+        <message>
+            <source>QSO saved</source>
+            <translation>QSO uloženo</translation>
         </message>
     </context>
     <context>
@@ -4031,6 +4203,10 @@
         <message>
             <source>Mark printed/exported QSOs as sent?</source>
             <translation>Označit vytištěná/exportovaná QSO jako odeslaná?</translation>
+        </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Značka</translation>
         </message>
     </context>
     <context>

@@ -1414,10 +1414,10 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_hellDecoder,&HellschreiberDecoder::imageUpdated,m_hellDecoder,[](const QImage &image){SessionDiagnostics::instance().record("rx.image.progress",{{"mode","HELL"},{"width",image.width()},{"height",image.height()}});},Qt::DirectConnection);
     connect(m_cwDecoder,&CwDecoder::priorityTextReceived,m_cwDecoder,[](int receiver,const QString &text){SessionDiagnostics::instance().record("rx.text",{{"mode","CW"},{"receiver",receiver},{"text",text}});},Qt::DirectConnection);
     const QLogBackend qlog = QLogBackend::bundled();
-    if (!qlog.available()) {
-        const QString path = m_settings.logbookFilePath.trimmed();
-        m_logbook.setFileName(path.isEmpty() ? AdifLogbook::defaultPath() : path);
-    }
+    const QString configuredLog = m_settings.logbookFilePath.trimmed();
+    const QString legacyLog = configuredLog.isEmpty() ? AdifLogbook::defaultPath() : configuredLog;
+    if (!qlog.available())
+        m_logbook.setFileName(legacyLog);
     m_logbookStore = new AsyncLogbook(&m_logbook, this, qlog);
     m_logbookStore->setResetHandler([this] {
         queueLogbookIndexRebuild();
@@ -1427,6 +1427,25 @@ MainWindow::MainWindow(QWidget *parent)
     m_logbookStore->setChangeHandler([this] {
         if (m_logbookDialog && m_logbookDialog->isVisible()) m_logbookDialog->refreshFromStore();
     });
+    if (qlog.available()) {
+        const QFileInfo source(legacyLog);
+        if (source.exists() || !configuredLog.isEmpty()) {
+            m_logbookStore->migrateLegacy(source.absoluteFilePath(), stationCallsign(), stationLocator(),
+                [this, legacyLog](int count, const QString &error) {
+                    if (count < 0) {
+                        const auto message = uiText("qlog_migration_failed", "Legacy ADIF import failed.") +
+                            QStringLiteral(" %1\n%2").arg(legacyLog, error);
+                        appendLog(message);
+                        statusBar()->showMessage(message.simplified(), 15000);
+                    } else if (count > 0) {
+                        const auto message = uiText("qlog_migration_complete", "Legacy QSOs imported into QLog.") +
+                            QStringLiteral(" %1").arg(count);
+                        appendLog(message);
+                        statusBar()->showMessage(message, 10000);
+                    }
+                });
+        }
+    }
     m_logbookStore->reload(m_logbook.fileName(), [this](int count, const QString &error) {
         if (count < 0) appendLog(QStringLiteral("Logbook load failed: ") + error);
     });
@@ -10598,6 +10617,8 @@ void MainWindow::setUiLanguageFromAction(QAction *action)
         return;
     }
     m_uiLanguageCode = code;
+    if (m_logbookStore)
+        m_logbookStore->updateQLogAppearance(qlogAppearance());
     loadUiTranslationFile(m_uiLanguageCode);
     saveUiLanguageSetting();
     applyUiLanguage();
@@ -11865,6 +11886,8 @@ void MainWindow::applyUiAppearanceSettings()
     }
     MadModemUi::applyUiTheme(*app, theme);
     app->setFont(font);
+    if (m_logbookStore)
+        m_logbookStore->updateQLogAppearance(qlogAppearance());
     MadModemUi::polishCockpitWidgetTree(this);
     for (QPlainTextEdit *terminal : {m_txtRttyRx, m_txtBpsk31Rx, m_txtMfskRx,
                                      m_txtCwRx, m_txtCwRxB}) {
@@ -23216,10 +23239,19 @@ void MainWindow::updateSstvTxPreparedImage()
 
 
 
+QJsonObject MainWindow::qlogAppearance() const
+{
+    return {{QStringLiteral("theme"), MadModemUi::activeThemeKey()},
+            {QStringLiteral("language"), m_uiLanguageCode},
+            {QStringLiteral("font"), QApplication::font().toString()},
+            {QStringLiteral("station"), stationCallsign()},
+            {QStringLiteral("grid"), stationLocator()}};
+}
+
 void MainWindow::showLogbookDialog()
 {
     if (m_logbookStore && m_logbookStore->usesQLog()) {
-        m_logbookStore->openQLog([this](int result, const QString &error) {
+        m_logbookStore->openQLog(qlogAppearance(), [this](int result, const QString &error) {
             if (result < 0) {
                 QMessageBox::warning(this, uiText("logbook", "Logbook"), error);
             }

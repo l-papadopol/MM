@@ -16,7 +16,7 @@ namespace {
 using namespace MadModemQLog;
 
 QJsonObject request(const QString &program, const QJsonObject &message, QString &error,
-                    QVector<LogbookEntry> *records = nullptr)
+                    QVector<LogbookEntry> *records = nullptr, int timeout = 10000, bool launch = true)
 {
     if (encode(message).size() > maxMessageBytes - 512) {
         error = QStringLiteral("The QSO is too large for the QLog connection.");
@@ -40,6 +40,7 @@ QJsonObject request(const QString &program, const QJsonObject &message, QString 
         return socket.state() == QAbstractSocket::ConnectedState || socket.waitForConnected(90);
     };
     if (!connect()) {
+        if (!launch) return {};
         if (!QProcess::startDetached(program, {})) {
             error = QStringLiteral("Cannot start the bundled QLog logbook.");
             return {};
@@ -60,7 +61,7 @@ QJsonObject request(const QString &program, const QJsonObject &message, QString 
 
     QElapsedTimer inactive;
     inactive.start();
-    while (inactive.elapsed() < 10000) {
+    while (inactive.elapsed() < timeout) {
         if (!socket.canReadLine()) {
             if (socket.state() == QAbstractSocket::UnconnectedState ||
                 socket.bytesAvailable() > maxMessageBytes)
@@ -105,9 +106,28 @@ QLogBackend QLogBackend::bundled()
 
 bool QLogBackend::available() const { return !m_program.isEmpty(); }
 
-bool QLogBackend::open(QString &error) const
+bool QLogBackend::open(const QJsonObject &appearance, QString &error) const
 {
-    return !request(m_program, {{QStringLiteral("operation"), QStringLiteral("open")}}, error).isEmpty();
+    return !request(m_program, {{QStringLiteral("operation"), QStringLiteral("open")},
+                                  {QStringLiteral("appearance"), appearance}}, error).isEmpty();
+}
+
+void QLogBackend::updateAppearance(const QJsonObject &appearance) const
+{
+    QString error;
+    request(m_program, {{QStringLiteral("operation"), QStringLiteral("appearance")},
+                        {QStringLiteral("appearance"), appearance}}, error, nullptr, 2000, false);
+}
+
+int QLogBackend::migrateLegacy(const QString &path, const QString &station, const QString &grid, QString &error) const
+{
+    if (path.isEmpty())
+        return 0;
+    const auto response = request(m_program, {{QStringLiteral("operation"), QStringLiteral("migrateLegacy")},
+                                 {QStringLiteral("path"), path},
+                                 {QStringLiteral("station"), station},
+                                 {QStringLiteral("grid"), grid}}, error, nullptr, 180000);
+    return response.isEmpty() ? -1 : response.value(QStringLiteral("count")).toInt();
 }
 
 bool QLogBackend::read(AdifLogbook &snapshot, QString &revision, QString &error) const

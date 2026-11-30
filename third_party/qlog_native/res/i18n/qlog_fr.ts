@@ -3157,7 +3157,7 @@ Sous-mode: %2</translation>
         <name>LogbookWindow</name>
         <message>
             <source>&amp;Logbook</source>
-            <translation>&amp;Carnet de trafic</translation>
+            <translation>&amp;Journal</translation>
         </message>
         <message>
             <source>&amp;Awards</source>
@@ -3222,6 +3222,178 @@ Sous-mode: %2</translation>
         <message>
             <source>None</source>
             <translation>Aucun</translation>
+        </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>&amp;Fichier</translation>
+        </message>
+        <message>
+            <source>&amp;Import ADIF…</source>
+            <translation>&amp;Importer ADIF…</translation>
+        </message>
+        <message>
+            <source>&amp;Export ADIF…</source>
+            <translation>&amp;Exporter ADIF…</translation>
+        </message>
+        <message>
+            <source>&amp;Close</source>
+            <translation>&amp;Fermer</translation>
+        </message>
+        <message>
+            <source>&amp;Add QSO…</source>
+            <translation>&amp;Nouveau QSO…</translation>
+        </message>
+        <message>
+            <source>&amp;Station profiles…</source>
+            <translation>&amp;Profils de station…</translation>
+        </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Indicatif</translation>
+        </message>
+        <message>
+            <source>&amp;Contest</source>
+            <translation>&amp;Concours</translation>
+        </message>
+        <message>
+            <source>&amp;Online and QSL</source>
+            <translation>&amp;Services et QSL</translation>
+        </message>
+        <message>
+            <source>&amp;Accounts…</source>
+            <translation>&amp;Comptes…</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>&amp;Affichage</translation>
+        </message>
+        <message>
+            <source>Station statistics</source>
+            <translation>Statistiques de station</translation>
+        </message>
+        <message>
+            <source>ON4KST chat</source>
+            <translation>Chat ON4KST</translation>
+        </message>
+        <message>
+            <source>Username</source>
+            <translation>Nom d’utilisateur</translation>
+        </message>
+        <message>
+            <source>Password</source>
+            <translation>Mot de passe</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>Nom</translation>
+        </message>
+        <message>
+            <source>Locator</source>
+            <translation>Locator</translation>
+        </message>
+        <message>
+            <source>Location</source>
+            <translation>Lieu</translation>
+        </message>
+        <message>
+            <source>Country</source>
+            <translation>Pays</translation>
+        </message>
+        <message>
+            <source>Station profile</source>
+            <translation>Profil de station</translation>
+        </message>
+        <message>
+            <source>Report sent</source>
+            <translation>Report envoyé</translation>
+        </message>
+        <message>
+            <source>Report received</source>
+            <translation>Report reçu</translation>
+        </message>
+        <message>
+            <source>Mode</source>
+            <translation>Mode</translation>
+        </message>
+        <message>
+            <source>Frequency (MHz)</source>
+            <translation>Fréquence (MHz)</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Commentaire</translation>
+        </message>
+        <message>
+            <source>Time (UTC)</source>
+            <translation>Heure (UTC)</translation>
+        </message>
+        <message>
+            <source>&amp;Save</source>
+            <translation>&amp;Enregistrer</translation>
+        </message>
+        <message>
+            <source>&amp;Reset</source>
+            <translation>&amp;Réinitialiser</translation>
+        </message>
+        <message>
+            <source>&amp;Web</source>
+            <translation>&amp;Web</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>Détails</translation>
+        </message>
+        <message>
+            <source>Band</source>
+            <translation>Bande</translation>
+        </message>
+        <message>
+            <source>Propagation mode</source>
+            <translation>Mode de propagation</translation>
+        </message>
+        <message>
+            <source>My station</source>
+            <translation>Ma station</translation>
+        </message>
+        <message>
+            <source>Station callsign</source>
+            <translation>Indicatif de station</translation>
+        </message>
+        <message>
+            <source>Station locator</source>
+            <translation>Locator de station</translation>
+        </message>
+        <message>
+            <source>No station profile</source>
+            <translation>Aucun profil de station</translation>
+        </message>
+        <message>
+            <source>Contest</source>
+            <translation>Concours</translation>
+        </message>
+        <message>
+            <source>Contest ID</source>
+            <translation>ID du concours</translation>
+        </message>
+        <message>
+            <source>Exchange sent</source>
+            <translation>Échange envoyé</translation>
+        </message>
+        <message>
+            <source>Exchange received</source>
+            <translation>Échange reçu</translation>
+        </message>
+        <message>
+            <source>QSO not saved</source>
+            <translation>QSO non enregistré</translation>
+        </message>
+        <message>
+            <source>Enter both callsigns and the frequency or band.</source>
+            <translation>Saisissez les deux indicatifs et la fréquence ou la bande.</translation>
+        </message>
+        <message>
+            <source>QSO saved</source>
+            <translation>QSO enregistré</translation>
         </message>
     </context>
     <context>
@@ -4142,6 +4314,10 @@ Sous-mode: %2</translation>
         <message>
             <source>Mark printed/exported QSOs as sent?</source>
             <translation>Marquer les QSO imprimés/exportés comme envoyés ?</translation>
+        </message>
+        <message>
+            <source>Callsign</source>
+            <translation>Indicatif</translation>
         </message>
     </context>
     <context>

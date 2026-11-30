@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "LogbookWindow.h"
 #include "ContactStore.h"
+#include "utils/CockpitTheme.h"
 #include "core/LogParam.h"
 #include "core/MembershipQE.h"
 #include "data/Data.h"
@@ -29,6 +30,16 @@
 #include "ui/StatisticsWidget.h"
 #include "ui/UploadQSODialog.h"
 
+#include <QApplication>
+#include <QDesktopServices>
+#include <QGridLayout>
+#include <QLabel>
+#include <QFrame>
+#include <QPushButton>
+#include <QSplitter>
+#include <QVBoxLayout>
+#include <QPixmap>
+#include <QUrl>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDateTimeEdit>
@@ -91,13 +102,25 @@ LogbookWindow::LogbookWindow() : m_logbook(new LogbookWidget(this))
     setWindowTitle(tr("QLog — MadModem"));
     resize(1150, 720);
     setDockOptions(AllowNestedDocks | AllowTabbedDocks | GroupedDragging);
-    setCentralWidget(m_logbook);
+    auto *splitter = new QSplitter(Qt::Vertical, this);
+    splitter->setObjectName(QStringLiteral("qlogWorkspace"));
+    splitter->addWidget(m_logbook);
+    splitter->addWidget(buildContactEditor());
+    splitter->setCollapsible(0, false);
+    splitter->setCollapsible(1, false);
+    splitter->setStretchFactor(0, 1);
+    splitter->setSizes({480, 240});
+    m_workspace = splitter;
+    setCentralWidget(splitter);
+
+    auto *file = menuBar()->addMenu(tr("&File"));
+    addDialog<ImportDialog>(file, tr("&Import ADIF…"), this, [this] { contactsChanged(); });
+    addDialog<ExportDialog>(file, tr("&Export ADIF…"), this, [this] { contactsChanged(); });
+    file->addSeparator();
+    file->addAction(tr("&Close"), this, &QWidget::close)->setShortcut(QKeySequence::Close);
 
     auto *log = menuBar()->addMenu(tr("&Logbook"));
     log->addAction(tr("&Add QSO…"), this, &LogbookWindow::addContact)->setShortcut(QKeySequence::New);
-    log->addSeparator();
-    addDialog<ImportDialog>(log, tr("&Import ADIF…"), this, [this] { contactsChanged(); });
-    addDialog<ExportDialog>(log, tr("&Export ADIF…"), this, [this] { contactsChanged(); });
     log->addSeparator();
     log->addAction(tr("&Station profiles…"), this, &LogbookWindow::manageStations);
     addDialog<QSOFilterDialog>(log, tr("Manage &filters…"), this, [this] { m_logbook->refreshUserFilter(); });
@@ -146,14 +169,13 @@ LogbookWindow::LogbookWindow() : m_logbook(new LogbookWidget(this))
         m_logbook->refreshClubFilter();
     });
     log->addSeparator();
-    log->addAction(tr("&Close"), this, &QWidget::close)->setShortcut(QKeySequence::Close);
 
     auto *contest = menuBar()->addMenu(tr("&Contest"));
     contest->addAction(tr("Log contest &QSO…"), this, &LogbookWindow::addContact);
     addDialog<CabrilloExportDialog>(contest, tr("Export &Cabrillo…"), this);
     addDialog<CabrilloTemplateDialog>(contest, tr("Cabrillo &templates…"), this);
 
-    auto *awards = menuBar()->addMenu(tr("&Awards"));
+    auto *awards = log->addMenu(tr("&Awards"));
     awards->addAction(tr("&Worked and confirmed…"), this, [this] {
         auto *dialog = new AwardsDialog(this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -165,7 +187,7 @@ LogbookWindow::LogbookWindow() : m_logbook(new LogbookWidget(this))
     awards->addAction(tr("Download LoTW DXCC &credits…"), this, &LogbookWindow::downloadLotwCredits);
 
     auto *online = menuBar()->addMenu(tr("&Online and QSL"));
-    online->addAction(tr("&Accounts…"), this, &LogbookWindow::openOnlineAccounts);
+    online->addAction(tr("&Accounts…"), this, [this] { openOnlineAccounts(); });
     addDialog<UploadQSODialog>(online, tr("&Upload QSOs…"), this, [this] { contactsChanged(); });
     addDialog<DownloadQSLDialog>(online, tr("&Download confirmations…"), this, [this] { contactsChanged(); });
     online->addSeparator();
@@ -189,19 +211,24 @@ LogbookWindow::LogbookWindow() : m_logbook(new LogbookWidget(this))
     connect(m_logbook, &LogbookWidget::contactDeleted, chat, &ChatWidget::updateSpotsDupeWhenQSODeleted);
     connect(m_logbook, &LogbookWidget::deletedEntities, chat, &ChatWidget::updateSpotsDxccStatus);
     connect(this, &LogbookWindow::stationChanged, chat, &ChatWidget::reloadStationProfile);
+    connect(chat, &ChatWidget::configurationRequested, this, [this] { openOnlineAccounts(true); });
     view->addSeparator();
     view->addAction(tr("Logbook &columns…"), m_logbook, &LogbookWidget::displayedColumns);
 
+    MadModemUi::installCockpitMainWindowChrome(this);
     QSettings layout;
     restoreGeometry(layout.value(QStringLiteral("IntegratedLogbook/geometry")).toByteArray());
-    restoreState(layout.value(QStringLiteral("IntegratedLogbook/layout")).toByteArray());
+    restoreState(layout.value(QStringLiteral("IntegratedLogbook/layout2")).toByteArray());
+    splitter->restoreState(layout.value(QStringLiteral("IntegratedLogbook/workspace")).toByteArray());
+    refreshAppearance();
 }
 
 void LogbookWindow::closeEvent(QCloseEvent *event)
 {
     QSettings settings;
     settings.setValue(QStringLiteral("IntegratedLogbook/geometry"), saveGeometry());
-    settings.setValue(QStringLiteral("IntegratedLogbook/layout"), saveState());
+    settings.setValue(QStringLiteral("IntegratedLogbook/layout2"), saveState());
+    settings.setValue(QStringLiteral("IntegratedLogbook/workspace"), m_workspace->saveState());
     m_logbook->finalizeBeforeAppExit();
     QMainWindow::closeEvent(event);
 }
@@ -331,7 +358,7 @@ void LogbookWindow::downloadLotwCredits()
     downloader->downloadCredits(selectedEntity);
 }
 
-void LogbookWindow::openOnlineAccounts()
+void LogbookWindow::openOnlineAccounts(bool on4kst)
 {
     QDialog dialog(this);
     dialog.setWindowTitle(tr("QLog online accounts"));
@@ -406,6 +433,8 @@ void LogbookWindow::openOnlineAccounts()
         LogParam::setCloudlogStationID(uint(stationId->value()));
     });
     credential(tab(QStringLiteral("ON4KST")), tr("Username"), KSTChat::getUsername(), tr("Password"), KSTChat::saveUsernamePassword);
+    if (on4kst)
+        tabs->setCurrentIndex(tabs->count() - 1);
     addButtons(layout, dialog);
     if (dialog.exec() == QDialog::Accepted) {
         for (const auto &write : save)
@@ -478,38 +507,148 @@ void LogbookWindow::manageStations()
     }
 }
 
+void LogbookWindow::refreshAppearance()
+{
+    MadModemUi::polishCockpitWidgetTree(this);
+    m_statistics->refreshWidget();
+}
+
+bool LogbookWindow::hasDraft() const
+{
+    return m_entryCall && !m_entryCall->text().trimmed().isEmpty();
+}
+
 void LogbookWindow::addContact()
 {
+    m_entryCall->setFocus();
+    m_entryCall->selectAll();
+}
+
+QWidget *LogbookWindow::buildContactEditor()
+{
     auto *profiles = StationProfilesManager::instance();
-    const auto active = profiles->getCurProfile1();
-    QDialog dialog(this);
-    dialog.setWindowTitle(tr("Add QSO"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *form = new QFormLayout;
-    layout->addLayout(form);
-    auto *call = line(form, tr("Callsign"));
-    auto *time = new QDateTimeEdit(QDateTime::currentDateTimeUtc());
+    auto *editor = new QWidget(this);
+    editor->setObjectName(QStringLiteral("newContactWidget"));
+    auto *layout = new QVBoxLayout(editor);
+    layout->setContentsMargins(7, 4, 7, 4);
+    auto *main = new QGridLayout;
+    layout->addLayout(main);
+
+    const auto edit = [main](const QString &label, int row, int column, int span = 1) {
+        auto *field = new QLineEdit;
+        auto *caption = new QLabel(label);
+        caption->setBuddy(field);
+        main->addWidget(caption, row, column, 1, span);
+        main->addWidget(field, row + 1, column, 1, span);
+        return field;
+    };
+    auto *call = edit(tr("Callsign"), 0, 0, 2);
+    call->setObjectName(QStringLiteral("newQsoCallsign"));
+    m_entryCall = call;
+    auto *sent = edit(tr("Report sent"), 0, 2);
+    auto *received = edit(tr("Report received"), 0, 3);
+    sent->setMaximumWidth(92);
+    received->setMaximumWidth(92);
+    auto *mode = new QComboBox;
+    mode->setEditable(true);
+    mode->addItems({QStringLiteral("FT8"), QStringLiteral("FT4"), QStringLiteral("CW"),
+                    QStringLiteral("SSB"), QStringLiteral("RTTY"), QStringLiteral("PSK31")});
+    auto *modeLabel = new QLabel(tr("Mode"));
+    modeLabel->setBuddy(mode);
+    main->addWidget(modeLabel, 0, 4);
+    main->addWidget(mode, 1, 4);
+    auto *freq = edit(tr("Frequency (MHz)"), 0, 5);
+    auto *name = edit(tr("Name"), 2, 0, 2);
+    auto *qth = edit(tr("Location"), 2, 2, 2);
+    auto *grid = edit(tr("Locator"), 2, 4);
+    auto *comment = edit(tr("Comment"), 2, 5);
+
+    auto *info = new QLabel;
+    info->setAlignment(Qt::AlignCenter);
+    info->setMinimumWidth(112);
+    info->setFrameShape(QFrame::StyledPanel);
+    main->addWidget(info, 0, 6, 4, 1);
+    main->setColumnStretch(5, 2);
+    connect(call, &QLineEdit::textChanged, editor, [info](const QString &text) {
+        const auto call = text.trimmed().toUpper();
+        const auto entity = call.size() > 2 ? Data::instance()->lookupDxcc(call) : DxccEntity{};
+        if (entity.dxcc) {
+            info->setText(QStringLiteral("<b>%1</b><br><img src=':/flags/64/%2.png'>")
+                          .arg(entity.country.toHtmlEscaped(), entity.flag.toHtmlEscaped()));
+        } else {
+            info->setText(tr("DXCC"));
+        }
+    });
+
+    auto *actions = new QHBoxLayout;
+    layout->addLayout(actions);
+    auto *time = new QDateTimeEdit;
+    time->setTimeSpec(Qt::UTC);
+    time->setDateTime(QDateTime::currentDateTimeUtc());
     time->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
     time->setCalendarPopup(true);
-    form->addRow(tr("Time (UTC)"), time);
-    auto *band = line(form, tr("Band"), QStringLiteral("20m"));
-    auto *mode = line(form, tr("Mode"), QStringLiteral("FT8"));
-    auto *freq = line(form, tr("Frequency (MHz)"));
-    auto *grid = line(form, tr("Locator"));
-    auto *sent = line(form, tr("Report sent"));
-    auto *received = line(form, tr("Report received"));
-    auto *contest = line(form, tr("Contest ID"));
-    auto *sentExchange = line(form, tr("Exchange sent"));
-    auto *receivedExchange = line(form, tr("Exchange received"));
+    auto *timeLabel = new QLabel(tr("Time (UTC)"));
+    timeLabel->setBuddy(time);
+    actions->addWidget(timeLabel);
+    actions->addWidget(time);
+    actions->addStretch();
+    auto *save = new QPushButton(tr("&Save"));
+    auto *reset = new QPushButton(tr("&Reset"));
+    auto *web = new QPushButton(tr("&Web"));
+    for (auto *button : {save, reset, web})
+        actions->addWidget(button);
+    connect(web, &QPushButton::clicked, editor, [call] {
+        if (!call->text().trimmed().isEmpty()) {
+            const QString query = QString::fromLatin1(QUrl::toPercentEncoding(call->text().trimmed().toUpper()));
+            QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.qrz.com/db/") + query));
+        }
+    });
+
+    auto *tabs = new QTabWidget;
+    tabs->setObjectName(QStringLiteral("newQsoDetails"));
+    layout->addWidget(tabs);
+    auto *details = new QWidget;
+    tabs->addTab(details, tr("Details"));
+    auto *detailFields = new QFormLayout(details);
+    auto *band = line(detailFields, tr("Band"));
+    auto *propagation = line(detailFields, tr("Propagation mode"));
+    auto *stationTab = new QWidget;
+    tabs->addTab(stationTab, tr("My station"));
+    auto *stationFields = new QFormLayout(stationTab);
+    auto *location = new QComboBox;
+    stationFields->addRow(tr("Station profile"), location);
+    auto *stationCall = line(stationFields, tr("Station callsign"));
+    auto *stationGrid = line(stationFields, tr("Station locator"));
+    connect(location, qOverload<int>(&QComboBox::currentIndexChanged), editor, [profiles, location, stationCall, stationGrid] {
+        const auto station = profiles->getProfile(location->currentData().toString());
+        stationCall->setText(station.callsign.isEmpty() ? qApp->property("station").toString() : station.callsign);
+        stationGrid->setText(station.locator.isEmpty() ? qApp->property("grid").toString() : station.locator);
+    });
+    const auto loadProfiles = [location, profiles] {
+        location->clear();
+        location->addItem(tr("No station profile"), QString());
+        for (const auto &name : profiles->profileNameList())
+            location->addItem(name, name);
+        location->setCurrentIndex(qMax(0, location->findData(profiles->getCurProfile1().profileName)));
+    };
+    connect(this, &LogbookWindow::stationChanged, editor, loadProfiles);
+    loadProfiles();
+
+    auto *contestTab = new QWidget;
+    tabs->addTab(contestTab, tr("Contest"));
+    auto *contestFields = new QFormLayout(contestTab);
+    auto *contest = line(contestFields, tr("Contest ID"));
+    auto *sentExchange = line(contestFields, tr("Exchange sent"));
+    auto *receivedExchange = line(contestFields, tr("Exchange received"));
     auto *serialSent = new QSpinBox;
     auto *serialReceived = new QSpinBox;
     for (auto *serial : {serialSent, serialReceived}) {
         serial->setRange(0, 999999);
         serial->setSpecialValueText(tr("None"));
     }
-    form->addRow(tr("Serial sent"), serialSent);
-    form->addRow(tr("Serial received"), serialReceived);
-    connect(contest, &QLineEdit::editingFinished, &dialog, [contest, serialSent] {
+    contestFields->addRow(tr("Serial sent"), serialSent);
+    contestFields->addRow(tr("Serial received"), serialReceived);
+    connect(contest, &QLineEdit::editingFinished, editor, [contest, serialSent] {
         const auto id = contest->text().trimmed().toUpper();
         if (id.isEmpty() || serialSent->value() > 0)
             return;
@@ -519,57 +658,68 @@ void LogbookWindow::addContact()
         if (query.exec() && query.next())
             serialSent->setValue(query.value(0).toInt() + 1);
     });
-    auto *location = new QComboBox;
-    location->addItem(tr("No station profile"), QString());
-    for (const auto &name : profiles->profileNameList())
-        location->addItem(name, name);
-    location->setCurrentIndex(qMax(0, location->findData(active.profileName)));
-    form->addRow(tr("Station profile"), location);
-    auto *stationCall = line(form, tr("Station callsign"), active.callsign);
-    connect(location, qOverload<int>(&QComboBox::currentIndexChanged), &dialog, [profiles, location, stationCall] {
-        stationCall->setText(profiles->getProfile(location->currentData().toString()).callsign);
-    });
-    addButtons(layout, dialog);
-    const auto transaction = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    while (dialog.exec() == QDialog::Accepted) {
+    const auto clearQso = [=] {
+        for (auto *field : {call, sent, received, name, qth, grid, comment, receivedExchange})
+            field->clear();
+        serialReceived->setValue(0);
+        time->setDateTime(QDateTime::currentDateTimeUtc());
+        call->setFocus();
+    };
+    connect(reset, &QPushButton::clicked, editor, clearQso);
+    connect(save, &QPushButton::clicked, editor, [=] {
         LogbookEntry entry;
         entry.utc = QDateTime(time->date(), time->time(), Qt::UTC);
         entry.callsign = call->text().trimmed().toUpper();
         entry.band = band->text().trimmed().toLower();
-        entry.mode = mode->text().trimmed().toUpper();
-        entry.freq = freq->text().trimmed();
+        entry.mode = mode->currentText().trimmed().toUpper();
+        entry.freq = freq->text().trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
         entry.grid = grid->text().trimmed().toUpper();
         entry.rstSent = sent->text().trimmed();
         entry.rstReceived = received->text().trimmed();
-        const auto station = profiles->getProfile(location->currentData().toString());
+        entry.name = name->text().trimmed();
+        entry.qth = qth->text().trimmed();
+        entry.comment = comment->text();
         entry.stationCallsign = stationCall->text().trimmed().toUpper();
+        if (entry.callsign.isEmpty() || entry.stationCallsign.isEmpty() || (entry.band.isEmpty() && entry.freq.isEmpty())) {
+            QMessageBox::warning(this, tr("QSO not saved"), tr("Enter both callsigns and the frequency or band."));
+            return;
+        }
+        const auto station = profiles->getProfile(location->currentData().toString());
         entry.operatorCall = station.operatorCallsign;
-        entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), station.locator);
-        entry.adifFields.insert(QStringLiteral("CONTEST_ID"), contest->text().trimmed().toUpper());
+        const auto id = contest->text().trimmed().toUpper();
+        entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), stationGrid->text().trimmed().toUpper());
+        entry.adifFields.insert(QStringLiteral("CONTEST_ID"), id);
+        entry.adifFields.insert(QStringLiteral("PROP_MODE"), propagation->text().trimmed().toUpper());
         entry.adifFields.insert(QStringLiteral("STX_STRING"), sentExchange->text().trimmed());
         entry.adifFields.insert(QStringLiteral("SRX_STRING"), receivedExchange->text().trimmed());
         if (serialSent->value())
             entry.adifFields.insert(QStringLiteral("STX"), QString::number(serialSent->value()));
         if (serialReceived->value())
             entry.adifFields.insert(QStringLiteral("SRX"), QString::number(serialReceived->value()));
-        entry.adifFields.insert(QStringLiteral("APP_MADMODEM_QSO_ID"), transaction);
-        if (!contest->text().trimmed().isEmpty()) {
+        entry.adifFields.insert(QStringLiteral("APP_MADMODEM_QSO_ID"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+        if (!id.isEmpty()) {
             QSqlQuery duplicate;
-            duplicate.prepare(QStringLiteral("SELECT 1 FROM contacts WHERE callsign=? AND band=? AND "
-                                             "(mode=? OR submode=?) AND contest_id=? AND start_time>=datetime(?, '-2 days') LIMIT 1"));
-            for (const auto &field : {entry.callsign, entry.band, entry.mode, entry.mode,
-                                      entry.adifFields.value(QStringLiteral("CONTEST_ID")), entry.utc.toString(Qt::ISODate)})
+            duplicate.prepare(QStringLiteral("SELECT 1 FROM contacts WHERE callsign=? AND "
+                                             "(?='' OR band=?) AND (mode=? OR submode=?) "
+                                             "AND contest_id=? AND start_time>=datetime(?, '-2 days') LIMIT 1"));
+            for (const auto &field : {entry.callsign, entry.band, entry.band, entry.mode, entry.mode, id, entry.utc.toString(Qt::ISODate)})
                 duplicate.addBindValue(field);
             if (duplicate.exec() && duplicate.next() &&
                 QMessageBox::question(this, tr("Possible duplicate"), tr("This callsign is already in the contest log. Add the QSO?")) != QMessageBox::Yes)
-                continue;
+                return;
         }
         QString error;
-        if (QLogStore::append(entry, error) >= 0) {
-            contactsChanged();
-            statusBar()->showMessage(tr("QSO saved"), 3000);
+        if (QLogStore::append(entry, error) < 0) {
+            QMessageBox::warning(this, tr("QSO not saved"), error);
             return;
         }
-        QMessageBox::warning(this, tr("QSO not saved"), error);
-    }
+        contactsChanged();
+        statusBar()->showMessage(tr("QSO saved"), 3000);
+        if (!id.isEmpty() && serialSent->value())
+            serialSent->stepUp();
+        clearQso();
+    });
+
+    info->setText(tr("DXCC"));
+    return editor;
 }

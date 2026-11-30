@@ -582,6 +582,7 @@ private slots:
      * @brief Opens the ADIF logbook browser/editor window.
      */
     void showLogbookDialog();
+    QJsonObject qlogAppearance() const;
 
     /**
      * @brief Opens the unified WSJT-X-style application settings dialog.

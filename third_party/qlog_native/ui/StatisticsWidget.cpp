@@ -333,13 +333,17 @@ void StatisticsWidget::dateRangeCheckBoxChanged(int)
     refreshGraph();
 }
 
-void StatisticsWidget::changeTheme(int theme, bool isDark)
+namespace {
+void applyChartPalette(QChart *chart, const QPalette &palette)
 {
-    FCT_IDENTIFICATION;
-
-    qCDebug(function_parameters) << theme << isDark;
-
+    chart->setBackgroundBrush(palette.brush(QPalette::Base));
+    chart->setTitleBrush(palette.brush(QPalette::Text));
+    for (auto *axis : chart->axes()) {
+        axis->setLabelsBrush(palette.brush(QPalette::Text));
+        axis->setGridLinePen(QPen(palette.color(QPalette::Mid)));
+    }
 }
+} // namespace
 
 StatisticsWidget::StatisticsWidget(QWidget *parent) :
     QWidget(parent),
@@ -423,7 +427,8 @@ void StatisticsWidget::drawBarGraphs(const QString &title, QSqlQuery &query)
     series->setLabelsPosition(QAbstractBarSeries::LabelsOutsideEnd);
     series->setLabelsVisible(true);
 
-    set->setLabelColor(QColor(Qt::black));
+    set->setLabelColor(palette().color(QPalette::Text));
+    set->setColor(palette().color(QPalette::Highlight));
 
     chart->setTitle(title);
     chart->legend()->hide();
@@ -432,6 +437,7 @@ void StatisticsWidget::drawBarGraphs(const QString &title, QSqlQuery &query)
     chart->setBackgroundRoundness(0);
 
     ui->stackedWidget->setCurrentIndex(0);
+    applyChartPalette(chart, palette());
     ui->graphView->setChart(chart);
 }
 
@@ -452,6 +458,7 @@ void StatisticsWidget::drawPieGraph(const QString &title, QPieSeries *series)
     chart->setTitle(title);
 
     ui->stackedWidget->setCurrentIndex(0);
+    applyChartPalette(chart, palette());
     ui->graphView->setChart(chart);
 }
 

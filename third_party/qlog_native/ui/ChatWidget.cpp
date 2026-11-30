@@ -155,7 +155,7 @@ void ChatWidget::connectChat()
     if ( username.isEmpty()
          || password.isEmpty() )
     {
-        QMessageBox::warning(this, tr("QLog Warning"), tr("ON4KST Chat is not configured properly.<p> Please, use <b>Settings</b> dialog to configure it.</p>"));
+        emit configurationRequested();
         return;
     }
 

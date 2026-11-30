@@ -3,6 +3,13 @@
 Questa versione integra i contributi di **Costantino Cerrotta, IC8TEM** nel
 progetto MadModem di **Lucian-Ioan Papadopol, IZ6NNH**.
 
+### Revisione R13
+
+QLog importa automaticamente il registro ADIF della versione precedente
+usando il percorso salvato in MadModem. Il file originale resta intatto.
+La finestra adotta tema, font e lingua di MadModem e riprende la
+disposizione di QLog con tabella, filtri e inserimento QSO in basso.
+
 ### Revisione R12
 
 Il registro usa la tabella, i filtri e i dialoghi originali di QLog

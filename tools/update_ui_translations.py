@@ -2342,6 +2342,16 @@ for _key, _values in LOGBOOK_UI_TRANSLATIONS.items():
 
 KEY_EXACT["fr"]["text.all"] = "Tous"
 
+for _language, (_failed, _complete) in {
+    "it": ("Importazione del vecchio ADIF non riuscita.", "QSO del vecchio registro importati in QLog."),
+    "de": ("Import der alten ADIF-Datei fehlgeschlagen.", "QSOs aus dem alten Logbuch wurden in QLog importiert."),
+    "fr": ("Échec de l’importation de l’ancien ADIF.", "Anciens QSO importés dans QLog."),
+    "no": ("Import av den gamle ADIF-filen mislyktes.", "Gamle QSO-er importert til QLog."),
+    "cs": ("Import starého souboru ADIF se nezdařil.", "Starší QSO byla importována do QLogu."),
+}.items():
+    KEY_EXACT[_language]["qlog_migration_failed"] = _failed
+    KEY_EXACT[_language]["qlog_migration_complete"] = _complete
+
 def main() -> int:
     canonical = harvest_keys()
     TRANS_DIR.mkdir(exist_ok=True)

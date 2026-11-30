@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ContactStore.h"
 #include "LogbookWindow.h"
+#include "utils/CockpitTheme.h"
 #include "core/LogDatabase.h"
 #include "core/LOVDatabase.h"
 #include "core/LOVDownloader.h"
@@ -14,6 +15,7 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QLockFile>
@@ -27,6 +29,9 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTranslator>
+#include <QFont>
+#include <QLibraryInfo>
+#include <QJsonArray>
 #include <QUuid>
 
 #if defined(Q_OS_UNIX)
@@ -44,41 +49,45 @@ using namespace MadModemQLog;
 class ContactInput final : public AdiFormat
 {
 public:
-    ContactInput(QTextStream &input, const LogbookEntry &entry) : AdiFormat(input)
+    ContactInput(QTextStream &input, QVector<LogbookEntry> entries)
+        : AdiFormat(input), m_entries(std::move(entries))
     {
-        for (auto it = entry.adifFields.cbegin(); it != entry.adifFields.cend(); ++it)
-            m_fields.insert(it.key().toLower(), it.value());
-        for (const auto &field : fields) {
-            const auto &value = entry.*field.second;
-            if (!value.isEmpty())
-                m_fields.insert(QLatin1String(field.first), value);
-        }
-        if (entry.mode.compare(QStringLiteral("FT4"), Qt::CaseInsensitive) == 0) {
-            m_fields.insert(QStringLiteral("mode"), QStringLiteral("MFSK"));
-            m_fields.insert(QStringLiteral("submode"), QStringLiteral("FT4"));
-        }
-        const auto start = entry.utc.toUTC();
-        const auto end = entry.utcEnd.isValid() ? entry.utcEnd.toUTC() : start;
-        m_fields.insert(QStringLiteral("qso_date"), start.date().toString(QStringLiteral("yyyyMMdd")));
-        m_fields.insert(QStringLiteral("time_on"), start.time().toString(QStringLiteral("HHmmss")));
-        m_fields.insert(QStringLiteral("qso_date_off"), end.date().toString(QStringLiteral("yyyyMMdd")));
-        m_fields.insert(QStringLiteral("time_off"), end.time().toString(QStringLiteral("HHmmss")));
         setFillMissingDxcc(true);
         setDuplicateQSOCallback([](QSqlRecord *, QSqlRecord *) { return ACCEPT_ALL; });
     }
 
     bool importNext(QSqlRecord &record) override
     {
-        if (m_consumed)
+        if (m_next == m_entries.size())
             return false;
-        m_consumed = true;
-        mapContact2SQLRecord(m_fields, record);
+        const auto &entry = m_entries.at(m_next++);
+        QVariantMap contact;
+        for (auto it = entry.adifFields.cbegin(); it != entry.adifFields.cend(); ++it)
+            contact.insert(it.key().toLower(), it.value());
+        for (const auto &field : fields) {
+            const auto &value = entry.*field.second;
+            if (!value.isEmpty())
+                contact.insert(QLatin1String(field.first), value);
+        }
+        if (entry.mode.compare(QStringLiteral("FT4"), Qt::CaseInsensitive) == 0) {
+            contact.insert(QStringLiteral("mode"), QStringLiteral("MFSK"));
+            contact.insert(QStringLiteral("submode"), QStringLiteral("FT4"));
+        }
+        const auto start = entry.utc.toUTC();
+        const auto end = entry.utcEnd.isValid() ? entry.utcEnd.toUTC() : start;
+        contact.insert(QStringLiteral("qso_date"), start.date().toString(QStringLiteral("yyyyMMdd")));
+        contact.insert(QStringLiteral("time_on"), start.time().toString(QStringLiteral("HHmmss")));
+        if (entry.utcEnd.isValid() || contact.value(QStringLiteral("time_off")).toString().isEmpty()) {
+            contact.insert(QStringLiteral("qso_date_off"), end.date().toString(QStringLiteral("yyyyMMdd")));
+            contact.insert(QStringLiteral("time_off"), end.time().toString(QStringLiteral("HHmmss")));
+        }
+        mapContact2SQLRecord(contact, record);
         return true;
     }
 
 private:
-    QVariantMap m_fields;
-    bool m_consumed = false;
+    QVector<LogbookEntry> m_entries;
+    qsizetype m_next = 0;
 };
 
 bool prepareStore()
@@ -87,7 +96,8 @@ bool prepareStore()
     const QStringList schema{
         QStringLiteral("CREATE TABLE IF NOT EXISTS madmodem_revisions (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)"),
         QStringLiteral("INSERT OR IGNORE INTO madmodem_revisions VALUES (1, 0)"),
-        QStringLiteral("CREATE TABLE IF NOT EXISTS madmodem_receipts (id TEXT PRIMARY KEY)")
+        QStringLiteral("CREATE TABLE IF NOT EXISTS madmodem_receipts (id TEXT PRIMARY KEY)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS madmodem_legacy_imports (path TEXT PRIMARY KEY, imported INTEGER NOT NULL)")
     };
     for (const auto &text : schema) {
         if (!query.exec(text)) {
@@ -268,7 +278,7 @@ int QLogStore::append(const LogbookEntry &entry, QString &error, LogbookEntry *c
     QString messages;
     QTextStream input(&inputText);
     QTextStream diagnostics(&messages);
-    ContactInput reader(input, entry);
+    ContactInput reader(input, {entry});
     unsigned long warnings = 0;
     unsigned long errors = 0;
     QSqlRecord inserted;
@@ -291,6 +301,126 @@ int QLogStore::append(const LogbookEntry &entry, QString &error, LogbookEntry *c
     return 1;
 }
 
+namespace {
+
+QByteArray legacyContactKey(const LogbookEntry &entry)
+{
+    const auto normalized = [](const QString &value) { return value.trimmed().toUpper(); };
+    const auto submode = entry.adifFields.value(QStringLiteral("SUBMODE"));
+    return QJsonDocument(QJsonArray{normalized(entry.callsign), normalized(entry.stationCallsign),
+        entry.utc.toUTC().toString(Qt::ISODate), normalized(entry.band),
+        normalized(submode.isEmpty() ? entry.mode : submode), entry.freq.toDouble(),
+        normalized(entry.adifFields.value(QStringLiteral("SAT_NAME")))}).toJson(QJsonDocument::Compact);
+}
+
+int migrateLegacy(QSqlDatabase database, const QString &path, const QString &station, const QString &grid, QString &error)
+{
+    const QFileInfo source(path);
+    const auto canonicalPath = source.canonicalFilePath();
+    if (!source.isFile() || canonicalPath.isEmpty()) {
+        error = QObject::tr("The configured ADIF log could not be found.");
+        return -1;
+    }
+    if (!database.isOpen()) {
+        if (!database.open()) {
+            error = database.lastError().text();
+            return -1;
+        }
+        QSqlQuery options(database);
+        if (!options.exec(QStringLiteral("PRAGMA foreign_keys=ON"))) {
+            error = options.lastError().text();
+            database.close();
+            return -1;
+        }
+    }
+    QSqlQuery marker(database);
+    marker.prepare(QStringLiteral("SELECT imported FROM madmodem_legacy_imports WHERE path=?"));
+    marker.addBindValue(canonicalPath);
+    if (!marker.exec()) {
+        error = marker.lastError().text();
+        return -1;
+    }
+    if (marker.next())
+        return 0;
+    marker.finish();
+
+    AdifLogbook original(canonicalPath);
+    if (!original.load(&error))
+        return -1;
+    const auto records = original.records();
+    if (records.isEmpty())
+        return 0;
+
+    QSqlQuery transaction(database);
+    if (!transaction.exec(QStringLiteral("BEGIN IMMEDIATE"))) {
+        error = transaction.lastError().text();
+        return -1;
+    }
+    bool committed = false;
+    const auto rollback = qScopeGuard([&] {
+        if (!committed)
+            database.rollback();
+    });
+
+    QSet<QByteArray> existing;
+    QSet<QString> existingIds;
+    QSqlQuery contacts(QStringLiteral("SELECT callsign, station_callsign, start_time, end_time, "
+                                      "band, mode, submode, freq, sat_name, fields FROM contacts"), database);
+    while (contacts.next()) {
+        const auto entry = contactFromRecord(contacts.record());
+        existing.insert(legacyContactKey(entry));
+        const auto id = entry.adifFields.value(QStringLiteral("APP_MADMODEM_QSO_ID"));
+        if (!id.isEmpty())
+            existingIds.insert(id);
+    }
+    if (contacts.lastError().isValid()) {
+        error = contacts.lastError().text();
+        return -1;
+    }
+    contacts.finish();
+
+    QVector<LogbookEntry> pending;
+    for (auto entry : records) {
+        if (entry.stationCallsign.trimmed().isEmpty())
+            entry.stationCallsign = station.isEmpty() ? entry.operatorCall : station;
+        if (entry.adifFields.value(QStringLiteral("MY_GRIDSQUARE")).isEmpty() &&
+            !grid.isEmpty() && entry.stationCallsign.compare(station, Qt::CaseInsensitive) == 0)
+            entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), grid);
+        const auto id = entry.adifFields.value(QStringLiteral("APP_MADMODEM_QSO_ID"));
+        if (!existingIds.contains(id) && !existing.contains(legacyContactKey(entry)))
+            pending.append(std::move(entry));
+    }
+
+    const qsizetype expected = pending.size();
+    unsigned long imported = 0;
+    if (expected > 0) {
+        QString inputText;
+        QString messages;
+        QTextStream input(&inputText);
+        QTextStream diagnostics(&messages);
+        ContactInput reader(input, std::move(pending));
+        unsigned long warnings = 0, errors = 0;
+        imported = reader.runImport(diagnostics, nullptr, &warnings, &errors, nullptr, true,
+                                    nullptr, true, database);
+        if (errors || imported != static_cast<unsigned long>(expected)) {
+            error = QObject::tr("Some old QSOs could not be imported. The ADIF file is unchanged.") +
+                    QLatin1Char('\n') + messages.trimmed().right(1800);
+            return -1;
+        }
+    }
+    marker.prepare(QStringLiteral("INSERT INTO madmodem_legacy_imports (path, imported) VALUES (?, ?)"));
+    marker.addBindValue(canonicalPath);
+    marker.addBindValue(qulonglong(imported));
+    if (!marker.exec() || !database.commit()) {
+        error = marker.lastError().isValid() ? marker.lastError().text() : database.lastError().text();
+        return -1;
+    }
+    committed = true;
+    return int(imported);
+}
+
+} // namespace
+
 int main(int argc, char **argv)
 {
 #ifdef Q_OS_UNIX
@@ -306,8 +436,42 @@ int main(int argc, char **argv)
     app.setApplicationVersion(QStringLiteral(VERSION));
     app.setQuitOnLastWindowClosed(false);
     QTranslator translations;
-    if (translations.load(QLocale(), QStringLiteral("qlog"), QStringLiteral("_"), QStringLiteral(":/res/i18n")))
-        app.installTranslator(&translations);
+    QTranslator qtTranslations;
+    QString language;
+    QString theme;
+    QString fontSpec;
+    const auto applyAppearance = [&](const QJsonObject &appearance) {
+        const auto nextLanguage = appearance.value(QStringLiteral("language")).toString();
+        if (!nextLanguage.isEmpty() && nextLanguage != language) {
+            app.removeTranslator(&translations);
+            app.removeTranslator(&qtTranslations);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+            const auto qtTranslationsPath = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+#else
+            const auto qtTranslationsPath = QLibraryInfo::location(QLibraryInfo::TranslationsPath);
+#endif
+            if (qtTranslations.load(QStringLiteral("qtbase_") + (nextLanguage == QStringLiteral("no") ? QStringLiteral("nb") : nextLanguage), qtTranslationsPath))
+                app.installTranslator(&qtTranslations);
+            if (translations.load(QStringLiteral("qlog_") + nextLanguage, QStringLiteral(":/res/i18n")))
+                app.installTranslator(&translations);
+            language = nextLanguage;
+        }
+        const auto nextTheme = appearance.value(QStringLiteral("theme")).toString(QStringLiteral("avionica"));
+        const auto nextFont = appearance.value(QStringLiteral("font")).toString();
+        if (nextTheme != theme || nextFont != fontSpec) {
+            MadModemUi::applyUiTheme(app, nextTheme);
+            QFont font;
+            if (!nextFont.isEmpty() && font.fromString(nextFont))
+                app.setFont(font);
+            theme = nextTheme;
+            fontSpec = nextFont;
+        }
+        for (const char *key : {"station", "grid"}) {
+            if (appearance.contains(QLatin1String(key)))
+                app.setProperty(key, appearance.value(QLatin1String(key)).toString());
+        }
+    };
+    applyAppearance({{QStringLiteral("language"), QLocale().name().section('_', 0, 0)}});
     const QDir data = LogDatabase::dbDirectory();
     if (!QDir().mkpath(data.absolutePath()))
         return 1;
@@ -366,13 +530,15 @@ int main(int argc, char **argv)
         qCritical() << metadata.lastError();
         return 1;
     }
+    auto migrationDatabase = QSqlDatabase::cloneDatabase(QSqlDatabase::database(),
+                                                         QStringLiteral("madmodem-legacy-import"));
     const auto revision = [&session, &metadata] {
         QSqlQuery query(QStringLiteral("SELECT revision FROM madmodem_revisions WHERE id=1"), metadata);
         return query.next() ? session + QLatin1Char(':') + query.value(0).toString() : QString();
     };
     QObject::connect(&server, &QTcpServer::newConnection, &app, [&] {
         while (auto *socket = server.nextPendingConnection()) {
-            QTimer::singleShot(120000, socket, &QTcpSocket::abort);
+            QTimer::singleShot(195000, socket, &QTcpSocket::abort);
             socket->setReadBufferSize(maxMessageBytes + 1);
             QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
             QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
@@ -391,7 +557,37 @@ int main(int argc, char **argv)
                 }
                 idle.start();
                 const auto operation = message.value(QStringLiteral("operation")).toString();
-                if (operation == QLatin1String("open")) {
+                if (operation == QLatin1String("migrateLegacy")) {
+                    QString error;
+                    const int count = migrateLegacy(migrationDatabase, message.value(QStringLiteral("path")).toString(),
+                        message.value(QStringLiteral("station")).toString(), message.value(QStringLiteral("grid")).toString(), error);
+                    if (count < 0)
+                        fail(socket, error);
+                    else {
+                        reply(socket, {{QStringLiteral("ok"), true}, {QStringLiteral("count"), count}});
+                        if (count && window)
+                            window->contactsChanged();
+                    }
+                } else if (operation == QLatin1String("appearance") || operation == QLatin1String("open")) {
+                    const auto appearance = message.value(QStringLiteral("appearance")).toObject();
+                    const auto requestedLanguage = appearance.value(QStringLiteral("language")).toString();
+                    // Designer widgets are recreated at the next opening to retain an in-progress QSO.
+                    auto liveAppearance = appearance;
+                    if (window)
+                        liveAppearance.remove(QStringLiteral("language"));
+                    if (!liveAppearance.isEmpty())
+                        applyAppearance(liveAppearance);
+                    if (operation == QLatin1String("appearance")) {
+                        if (window)
+                            window->refreshAppearance();
+                        reply(socket, {{QStringLiteral("ok"), true}});
+                        return;
+                    }
+                    if (window && !requestedLanguage.isEmpty() && requestedLanguage != language && !window->hasDraft()) {
+                        window->close();
+                        delete window.data();
+                        applyAppearance(appearance);
+                    }
                     if (!window) {
                         window = new LogbookWindow;
                         QTimer::singleShot(0, &references, &LOVDownloader::startUpdates);
@@ -399,6 +595,7 @@ int main(int argc, char **argv)
                         window->setAttribute(Qt::WA_DeleteOnClose);
                         QObject::connect(window, &QObject::destroyed, &idle, [&idle] { idle.start(); });
                     }
+                    window->refreshAppearance();
                     if (window->isMinimized())
                         window->showNormal();
                     window->show();
