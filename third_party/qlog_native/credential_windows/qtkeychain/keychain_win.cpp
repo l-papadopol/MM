@@ -14,7 +14,12 @@
 #include <wincred.h>
 #include <wincrypt.h>
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 using namespace QKeychain;
 

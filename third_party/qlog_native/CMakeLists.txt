@@ -1,5 +1,10 @@
 find_package(${QT} REQUIRED COMPONENTS Sql Charts Xml Svg)
 find_package(SQLite3 REQUIRED)
+if(TARGET SQLite3::SQLite3)
+    set(QLOG_SQLITE_TARGET SQLite3::SQLite3)
+else()
+    set(QLOG_SQLITE_TARGET SQLite::SQLite3)
+endif()
 find_package(OpenSSL REQUIRED)
 find_package(ZLIB REQUIRED)
 if(WIN32)
@@ -41,7 +46,7 @@ target_include_directories(qlog-madmodem PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}" "${QLOG_KEYCHAIN_INCLUDE_DIR}")
 target_link_libraries(qlog-madmodem PRIVATE ${QT}::Widgets ${QT}::Sql ${QT}::Charts
     ${QT}::Xml ${QT}::Svg ${QT}::Network ${QT}::PrintSupport ${QT}::SerialPort
-    SQLite::SQLite3 OpenSSL::Crypto ZLIB::ZLIB "${QLOG_KEYCHAIN_LIBRARY}")
+    ${QLOG_SQLITE_TARGET} OpenSSL::Crypto ZLIB::ZLIB "${QLOG_KEYCHAIN_LIBRARY}")
 if(WIN32)
     set_target_properties(qlog-madmodem PROPERTIES WIN32_EXECUTABLE ON)
     target_link_libraries(qlog-madmodem PRIVATE ws2_32)
