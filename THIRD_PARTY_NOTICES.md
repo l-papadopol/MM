@@ -74,6 +74,24 @@ License: GPL, as preserved in `third_party/decodium_gpl/`.
 
 
 
+### QLog
+
+The integrated logbook contains selected QLog 0.54.2 sources from revision
+`eebdfd55e23679fc641fe07694a65a8a4020b32b` in `third_party/qlog_native/`.
+The fork includes the logbook, awards, contest export, QSL tools, account
+services and ON4KST. The source tree preserves the authors, licenses and
+attributions. Windows builds include the Windows Credential Store backend
+from QtKeychain 0.15.0 under its upstream license.
+
+
+Location: `third_party/qlog_gpl/`.
+
+MadModem compiles QLog's UTC interval resolver and an adapted Qt search popup
+for ADIF logbook filters. Copyright (C) 2020 Thomas Gatzweiler and
+(C) 2021–2026 Ladislav Foldyna. License: GPL-3.0-or-later.
+The [component notes](third_party/qlog_gpl/README.md) identify the source revision
+and local changes.
+
 ### AD1C/K1EA country file
 
 Location: `cty.csv`

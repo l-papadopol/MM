@@ -52,8 +52,9 @@ def main():
         run('cmake', '--install', args.build_dir.resolve(), '--prefix', '/usr/lib/madmodem',
             env={**os.environ, 'DESTDIR': str(payload)})
         binary = private / 'bin/MadModem'
-        if not binary.is_file():
-            raise SystemExit('Installed executable missing')
+        qlog = private / 'bin/qlog-madmodem'
+        if not binary.is_file() or not qlog.is_file():
+            raise SystemExit('Installed MadModem or QLog executable missing')
         # Native packages use system libraries. Never silently ship an untracked
         # private Hamlib shared object that bypasses the package dependency resolver.
         for pattern in ('lib*/libhamlib.so*',):
@@ -79,7 +80,7 @@ def main():
             (work / 'debian').mkdir()
             (work / 'debian/control').write_text('Source: madmodem\nSection: hamradio\nPriority: optional\nMaintainer: Papadopol Lucian-Ioan <l.i.papadopol@gmail.com>\n\nPackage: madmodem\nArchitecture: any\nDescription: Amateur radio digital modem\n')
             native_env = {key: value for key, value in os.environ.items() if key != 'LD_LIBRARY_PATH'}
-            result = run('dpkg-shlibdeps', '-O', '-e' + str(binary), cwd=work, capture_output=True, text=True, env=native_env)
+            result = run('dpkg-shlibdeps', '-O', '-e' + str(binary), '-e' + str(qlog), cwd=work, capture_output=True, text=True, env=native_env)
             dependencies = next(line.split('=', 1)[1] for line in result.stdout.splitlines() if line.startswith('shlibs:Depends='))
             # Qt imports and plugins loaded dynamically are absent from ELF NEEDED.
             dependencies += ', qml-module-qtquick2, qml-module-qtquick-window2, qml-module-qtlocation, qml-module-qtpositioning, libqt5multimedia5-plugins, libqt5sql5-sqlite'

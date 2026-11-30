@@ -3,14 +3,27 @@
 Questa versione integra i contributi di **Costantino Cerrotta, IC8TEM** nel
 progetto MadModem di **Lucian-Ioan Papadopol, IZ6NNH**.
 
+### Revisione R12
+
+Il registro usa la tabella, i filtri e i dialoghi originali di QLog
+0.54.2. **Ctrl+L** apre la finestra con profili di stazione, statistiche,
+diplomi, Cabrillo, QSL, callbook e ON4KST. QLog parte in un processo dedicato
+e MadModem aggiorna il proprio indice in background. L'importazione e
+l'esportazione ADIF si gestiscono dalla finestra QLog.
+
 ### Revisione R10
 
 In FT8 la R10 controlla i recuperi deboli sovrapposti a un segnale più forte
 verificando il messaggio sull'audio residuo. Controlla anche la forma dei
 nominativi lunghi nei CQ non standard recuperati via OSD.
 
-Il [confronto tra sette decoder](README.md#benchmark-ft8-e-ft4-della-r10)
-riporta i risultati sui WAV di IC8TEM, i falsi nei sintetici e i tempi.
+In Impostazioni → User / QTH / Macros, con Contest attivo in CW o RTTY,
+si apre la scheda **Macro del contest** del profilo in uso. Le modifiche
+aggiornano le etichette e il testo trasmesso dai pulsanti di quel profilo.
+La scheda **Macro standard** consente di modificare il banco condiviso.
+
+Il [confronto tra decoder FT8 e FT4](README.md#più-decodifiche-con-impulsi-e-doppler)
+riporta i vantaggi misurati con impulsi, deriva e banda affollata.
 
 ### Novità della 0.6.6
 

@@ -1,14 +1,18 @@
 #include "../utils/InstallationPaths.h"
 #include "AdifLogbook.h"
 
+#include <algorithm>
+
 #include <QByteArray>
 #include <QCryptographicHash>
+#include <QDataStream>
 #include <QLockFile>
 #include <QStandardPaths>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTextStream>
@@ -412,6 +416,21 @@ QString AdifLogbook::fileName() const
     return m_fileName;
 }
 
+bool AdifLogbook::isCurrentFile(const QString &path) const
+{
+    if (path.isEmpty() || m_fileName.isEmpty()) return false;
+    const auto resolvedPath = [](const QString &name) {
+        const QFileInfo info(name);
+        const QString canonical = info.canonicalFilePath();
+        return canonical.isEmpty() ? QDir::cleanPath(info.absoluteFilePath()) : canonical;
+    };
+#ifdef Q_OS_WIN
+    return resolvedPath(path).compare(resolvedPath(m_fileName), Qt::CaseInsensitive) == 0;
+#else
+    return resolvedPath(path) == resolvedPath(m_fileName);
+#endif
+}
+
 void AdifLogbook::setFileName(const QString &fileName)
 {
     m_fileName = fileName;
@@ -478,17 +497,33 @@ bool AdifLogbook::append(const LogbookEntry &entry, QString *errorMessage)
     return true;
 }
 
+void AdifLogbook::replaceCache(QVector<LogbookEntry> entries)
+{
+    m_records.swap(entries);
+    rebuildCallsignIndex();
+}
+
+void AdifLogbook::cacheCommittedEntry(const LogbookEntry &entry)
+{
+    if (entry.callsign.isEmpty()) return;
+    LogbookEntry normalized = entry;
+    normalized.callsign = normalizeCallsign(entry.callsign);
+    syncCommonFieldsToAdif(&normalized);
+    m_records.append(normalized);
+    m_callsignIndex.insert(normalized.callsign);
+}
+
 namespace {
 
-bool sameLogbookEntryForDelete(const LogbookEntry &a, const LogbookEntry &b)
+QByteArray recordKey(LogbookEntry entry)
 {
-    return AdifLogbook::normalizeCallsign(a.callsign) == AdifLogbook::normalizeCallsign(b.callsign) &&
-           a.band.trimmed().compare(b.band.trimmed(), Qt::CaseInsensitive) == 0 &&
-           a.mode.trimmed().compare(b.mode.trimmed(), Qt::CaseInsensitive) == 0 &&
-           a.rstSent.trimmed().compare(b.rstSent.trimmed(), Qt::CaseInsensitive) == 0 &&
-           a.rstReceived.trimmed().compare(b.rstReceived.trimmed(), Qt::CaseInsensitive) == 0 &&
-           a.grid.trimmed().compare(b.grid.trimmed(), Qt::CaseInsensitive) == 0 &&
-           a.utc.toUTC() == b.utc.toUTC();
+    syncCommonFieldsToAdif(&entry);
+    QByteArray encoded;
+    QDataStream stream(&encoded, QIODevice::WriteOnly);
+    for (auto field = entry.adifFields.cbegin(); field != entry.adifFields.cend(); ++field) {
+        if (!field.value().trimmed().isEmpty()) stream << field.key() << field.value().trimmed();
+    }
+    return QCryptographicHash::hash(encoded, QCryptographicHash::Sha256);
 }
 
 } // namespace
@@ -499,16 +534,19 @@ int AdifLogbook::removeEntries(const QVector<LogbookEntry> &entries, QString *er
         return 0;
     }
 
+    QHash<QByteArray, int> selected;
+    for (const auto &entry : entries) ++selected[recordKey(entry)];
+    QVector<LogbookEntry> remaining;
+    remaining.reserve(m_records.size());
     int removed = 0;
-    QVector<LogbookEntry> remaining = m_records;
-    for (const LogbookEntry &wanted : entries) {
-        for (int i = 0; i < remaining.size(); ++i) {
-            if (sameLogbookEntryForDelete(remaining.at(i), wanted)) {
-                remaining.removeAt(i);
-                ++removed;
-                break;
-            }
+    for (const auto &entry : m_records) {
+        const auto found = selected.isEmpty() ? selected.end() : selected.find(recordKey(entry));
+        if (found == selected.end()) {
+            remaining.append(entry);
+            continue;
         }
+        ++removed;
+        if (--found.value() == 0) selected.erase(found);
     }
 
     if (removed <= 0) {
@@ -523,36 +561,71 @@ int AdifLogbook::removeEntries(const QVector<LogbookEntry> &entries, QString *er
     return removed;
 }
 
-bool AdifLogbook::importAdif(const QString &fileName, int *importedCount, QString *errorMessage)
+bool AdifLogbook::updateEntry(const LogbookEntry &original, const LogbookEntry &replacement,
+                                QString *errorMessage)
 {
+    auto next = m_records;
+    const auto originalKey = recordKey(original);
+    const auto found = std::find_if(next.begin(), next.end(), [&original, &originalKey](const LogbookEntry &entry) {
+        return entry.callsign == original.callsign && entry.utc == original.utc && recordKey(entry) == originalKey;
+    });
+    if (found == next.end() || normalizeCallsign(replacement.callsign).isEmpty()) {
+        if (errorMessage) *errorMessage = QStringLiteral("The QSO is no longer available or its callsign is empty.");
+        return false;
+    }
+    *found = replacement;
+    found->callsign = normalizeCallsign(found->callsign);
+    syncCommonFieldsToAdif(&*found);
+    if (!writeLogbookAtomically(m_fileName, m_headerText, next, errorMessage, &m_fileDigest)) return false;
+    m_records.swap(next);
+    rebuildCallsignIndex();
+    return true;
+}
+
+bool AdifLogbook::importAdif(const QString &fileName, int *importedCount, QString *errorMessage,
+                             int *duplicateCount)
+{
+    if (importedCount) *importedCount = 0;
+    if (duplicateCount) *duplicateCount = 0;
+    if (isCurrentFile(fileName)) {
+        if (errorMessage) *errorMessage = QStringLiteral("This ADIF file is already the active logbook.");
+        return false;
+    }
     QFile file(fileName);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (errorMessage != nullptr) {
-            *errorMessage = file.errorString();
-        }
+        if (errorMessage) *errorMessage = file.errorString();
         return false;
     }
+    const QByteArray bytes = file.readAll();
+    if (file.error() != QFile::NoError) {
+        if (errorMessage) *errorMessage = file.errorString();
+        return false;
+    }
+    const QVector<LogbookEntry> imported = parseAdifBytes(bytes);
+    if (imported.isEmpty()) return true;
 
-    const QVector<LogbookEntry> imported = parseAdifBytes(file.readAll());
-    QVector<LogbookEntry> nextRecords = m_records;
+    QSet<QByteArray> known;
+    for (const LogbookEntry &entry : m_records) known.insert(recordKey(entry));
+    QVector<LogbookEntry> next = m_records;
     int added = 0;
+    int duplicates = 0;
     for (const LogbookEntry &entry : imported) {
-        nextRecords.append(entry);
-        if (!normalizeCallsign(entry.callsign).isEmpty()) {
-            ++added;
+        const auto key = recordKey(entry);
+        if (known.contains(key)) {
+            ++duplicates;
+            continue;
         }
+        known.insert(key);
+        next.append(entry);
+        if (!entry.callsign.isEmpty()) ++added;
     }
-    if (!writeLogbookAtomically(m_fileName, m_headerText, nextRecords, errorMessage, &m_fileDigest)) {
-        if (importedCount != nullptr) {
-            *importedCount = 0;
-        }
-        return false;
+    if (next.size() != m_records.size()) {
+        if (!writeLogbookAtomically(m_fileName, m_headerText, next, errorMessage, &m_fileDigest)) return false;
+        m_records.swap(next);
+        rebuildCallsignIndex();
     }
-    m_records.swap(nextRecords);
-    rebuildCallsignIndex();
-    if (importedCount != nullptr) {
-        *importedCount = added;
-    }
+    if (importedCount) *importedCount = added;
+    if (duplicateCount) *duplicateCount = duplicates;
     return true;
 }
 
@@ -565,6 +638,10 @@ bool AdifLogbook::exportRecordsAdif(const QString &fileName,
                                     const QVector<LogbookEntry> &records,
                                     QString *errorMessage) const
 {
+    if (isCurrentFile(fileName)) {
+        if (errorMessage) *errorMessage = QStringLiteral("Choose a destination other than the active logbook.");
+        return false;
+    }
     QSaveFile file(fileName);
     if (!file.open(QIODevice::WriteOnly)) {
         if (errorMessage != nullptr) {

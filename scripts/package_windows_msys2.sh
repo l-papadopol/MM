@@ -381,11 +381,14 @@ package_variant() {
     rm -rf "$package_dir" "$zip_path"
     mkdir -p "$package_dir/bin"
     cp -f "$exe_path" "$package_dir/bin/$APP_NAME.exe"
+    cp -f "$build_dir/qlog-madmodem.exe" "$package_dir/bin/qlog-madmodem.exe"
 
     copy_common_payload "$package_dir" "$package_dir/bin"
 
     # Qt deployment: frameworks/plugins/translations and MinGW compiler runtime.
     "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" --qmldir "$ROOT_DIR/qml" "$package_dir/bin/$APP_NAME.exe"
+    "$WINDEPLOYQT_BIN" "${DEPLOY_OPTIONS[@]}" "$package_dir/bin/qlog-madmodem.exe"
+    test -f "$package_dir/bin/sqldrivers/qsqlite.dll"
     # Do not retry without QML: that can hide a broken map deployment.
     for dll in libGLESv2.dll libEGL.dll; do
         cp -f "$QT_RUNTIME_BIN/$dll" "$package_dir/bin/$dll"

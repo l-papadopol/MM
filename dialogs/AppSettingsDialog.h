@@ -12,6 +12,7 @@
 #include <QRect>
 #include <QSize>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -49,6 +50,13 @@ public:
     using TextTranslator = std::function<QString(const QString &)>;
     using SchedulerTranslator = BandSchedulerDialog::Translator;
 
+    struct ContestMacroBank
+    {
+        QString title;
+        QStringList labels;
+        QStringList texts;
+    };
+
     enum class InitialPage
     {
         AudioPtt,
@@ -71,9 +79,11 @@ public:
                                TextTranslator textTranslator,
                                SchedulerTranslator schedulerTranslator,
                                InitialPage initialPage = InitialPage::AudioPtt,
-                               QWidget *parent = nullptr);
+                               QWidget *parent = nullptr,
+                               ContestMacroBank contestMacros = {});
 
     AppSettings settings() const { return m_resultSettings; }
+    const ContestMacroBank &contestMacros() const { return m_contestMacros; }
     QString selectedLogbookPath() const { return m_selectedLogbookPath; }
     QList<ScheduledQsyEntry> schedulerEntries() const { return m_resultSchedulerEntries; }
 
@@ -134,6 +144,7 @@ private:
     QList<ScheduledQsyEntry> m_resultSchedulerEntries;
     TextTranslator m_textTranslator;
     SchedulerTranslator m_schedulerTranslator;
+    ContestMacroBank m_contestMacros;
 
     QTabWidget *m_tabs = nullptr;
     QDialogButtonBox *m_buttons = nullptr;
@@ -159,6 +170,8 @@ private:
     QLineEdit *m_editPower = nullptr;
     QList<QLineEdit *> m_macroLabelEdits;
     QList<QPlainTextEdit *> m_macroTextEdits;
+    QList<QLineEdit *> m_contestMacroLabelEdits;
+    QList<QPlainTextEdit *> m_contestMacroTextEdits;
     LogbookSettingsDialog *m_logbookPage = nullptr;
     BandSchedulerDialog *m_schedulerPage = nullptr;
     SoundCardCalibrationDialog *m_calibrationPage = nullptr;

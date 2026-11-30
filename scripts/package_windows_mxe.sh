@@ -78,6 +78,7 @@ package_variant() {
     rm -rf "$package_dir" "$zip_path"
     mkdir -p "$package_dir"
     cp -f "$exe_path" "$package_dir/$APP_NAME.exe"
+    cp -f "$build_dir/qlog-madmodem.exe" "$package_dir/qlog-madmodem.exe"
     [[ -x "$STRIP" ]] && "$STRIP" "$package_dir/$APP_NAME.exe" || true
 
     copy_common_payload "$package_dir"
@@ -102,6 +103,7 @@ TXT
     cp -f "$package_dir/RUN_WINDOWS.txt" "$package_dir/BUILD_INFO.txt"
 
     verify_static_exe "$package_dir/$APP_NAME.exe"
+    verify_static_exe "$package_dir/qlog-madmodem.exe"
 
     if find "$package_dir" -maxdepth 1 -iname '*.dll' -print | grep -q .; then
         echo "ERROR: MXE static package unexpectedly contains DLL files:" >&2

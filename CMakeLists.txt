@@ -615,6 +615,8 @@ add_executable(MadModem
     dialogs/TextMacroSettingsDialog.cpp
     dialogs/LogbookDialog.h
     dialogs/LogbookDialog.cpp
+    third_party/qlog_gpl/QLogSmartSearchBox.cpp third_party/qlog_gpl/QLogSmartSearchBox.h
+    third_party/qlog_gpl/QSOFilterDateRange.cpp third_party/qlog_gpl/QSOFilterDateRange.h
     dialogs/ContestExportWizard.cpp
     dialogs/ContestExportWizard.h
     logbook/ContestExport.h
@@ -638,6 +640,9 @@ add_executable(MadModem
     dialogs/SstvImageEditorDialog.cpp
     logbook/AdifLogbook.h
     logbook/AdifLogbook.cpp
+    logbook/QLogBackend.cpp
+    logbook/QLogBackend.h
+    logbook/QLogProtocol.h
     network/QsoUdpBroadcaster.h
     network/QsoUdpBroadcaster.cpp
     dxcc/CtyCountryFile.h
@@ -802,6 +807,20 @@ if(QT STREQUAL "Qt6")
 endif()
 
 include(GNUInstallDirs)
+
+option(MADMODEM_BUILD_QLOG "Build the native QLog logbook companion" ON)
+if(MADMODEM_BUILD_QLOG)
+    enable_language(C)
+    add_subdirectory(third_party/qlog_native)
+    add_dependencies(MadModem qlog-madmodem)
+    target_compile_definitions(MadModem PRIVATE MADMODEM_EXPECT_QLOG=1)
+    if(APPLE)
+        add_custom_command(TARGET MadModem POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:qlog-madmodem> $<TARGET_FILE_DIR:MadModem> VERBATIM)
+    endif()
+endif()
+
 
 # -------------------------------------------------------------------------
 # Required bundled/system Hamlib CAT/PTT support
@@ -1092,6 +1111,14 @@ install(TARGETS MadModem
 # Native regression tests are registered with CTest so CI can protect the
 # timing-sensitive production components instead of only producing packages.
 include(CTest)
+if(BUILD_TESTING AND MADMODEM_BUILD_QLOG AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME madmodem_qlog_native_regression
+            COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tests/QLogNativeRegression.py" $<TARGET_FILE:qlog-madmodem>)
+        set_tests_properties(madmodem_qlog_native_regression PROPERTIES TIMEOUT 60)
+    endif()
+endif()
 if(BUILD_TESTING)
     add_executable(madmodem_ft_timing_policy tests/FtTimingPolicyRegression.cpp)
     set_target_properties(madmodem_ft_timing_policy PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
@@ -1397,8 +1424,10 @@ if(BUILD_TESTING)
     add_executable(madmodem_logbook_workflow_regression
         tests/LogbookWorkflowRegression.cpp tests/i18n.qrc
         dialogs/LogbookDialog.cpp dialogs/LogbookDialog.h
+        third_party/qlog_gpl/QLogSmartSearchBox.cpp third_party/qlog_gpl/QLogSmartSearchBox.h
+        third_party/qlog_gpl/QSOFilterDateRange.cpp third_party/qlog_gpl/QSOFilterDateRange.h
         dialogs/ContestExportWizard.cpp dialogs/ContestExportWizard.h
-        logbook/ContestExchange.cpp logbook/AdifLogbook.cpp
+        logbook/ContestExchange.cpp logbook/AdifLogbook.cpp logbook/QLogBackend.cpp
         widgets/QsoMapWidget.cpp widgets/QsoMapWidget.h
         settings/AppSettings.cpp rotator/RotatorPeakSearch.cpp
         dxcc/CtyCountryFile.cpp utils/RuntimeI18n.cpp utils/CockpitTheme.cpp utils/WindowResize.cpp)

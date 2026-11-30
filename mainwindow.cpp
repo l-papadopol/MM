@@ -1413,20 +1413,30 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_weatherFaxDecoder,&WeatherFaxDecoder::imageUpdated,m_weatherFaxDecoder,[](const QImage &image){SessionDiagnostics::instance().record("rx.image.progress",{{"mode","WEFAX"},{"width",image.width()},{"height",image.height()}});},Qt::DirectConnection);
     connect(m_hellDecoder,&HellschreiberDecoder::imageUpdated,m_hellDecoder,[](const QImage &image){SessionDiagnostics::instance().record("rx.image.progress",{{"mode","HELL"},{"width",image.width()},{"height",image.height()}});},Qt::DirectConnection);
     connect(m_cwDecoder,&CwDecoder::priorityTextReceived,m_cwDecoder,[](int receiver,const QString &text){SessionDiagnostics::instance().record("rx.text",{{"mode","CW"},{"receiver",receiver},{"text",text}});},Qt::DirectConnection);
-    const QString configuredLogbookPath = m_settings.logbookFilePath.trimmed();
-    m_logbook.setFileName(configuredLogbookPath.isEmpty()
-                              ? AdifLogbook::defaultPath()
-                              : configuredLogbookPath);
-
-    m_logbookStore = new AsyncLogbook(&m_logbook, this);
+    const QLogBackend qlog = QLogBackend::bundled();
+    if (!qlog.available()) {
+        const QString path = m_settings.logbookFilePath.trimmed();
+        m_logbook.setFileName(path.isEmpty() ? AdifLogbook::defaultPath() : path);
+    }
+    m_logbookStore = new AsyncLogbook(&m_logbook, this, qlog);
     m_logbookStore->setResetHandler([this] {
         queueLogbookIndexRebuild();
         refreshLogbookHighlights(true);
         refreshQsoMaps();
     });
+    m_logbookStore->setChangeHandler([this] {
+        if (m_logbookDialog && m_logbookDialog->isVisible()) m_logbookDialog->refreshFromStore();
+    });
     m_logbookStore->reload(m_logbook.fileName(), [this](int count, const QString &error) {
         if (count < 0) appendLog(QStringLiteral("Logbook load failed: ") + error);
     });
+
+    if (m_logbookStore->usesQLog()) {
+        auto *qlogRefresh = new QTimer(this);
+        qlogRefresh->setInterval(2500);
+        connect(qlogRefresh, &QTimer::timeout, m_logbookStore, &AsyncLogbook::refreshQLog);
+        qlogRefresh->start();
+    }
 
     // Load language before creating dynamic pages/tooltips.
     // A large part of the Mode tab is built in C++ with uiText(), so doing this
@@ -10218,7 +10228,7 @@ QString MainWindow::localizedRuntimeText(const QString &prefix, const QString &m
 
 void MainWindow::translateObjectTree(QObject *object)
 {
-    if (object == nullptr) {
+    if (object == nullptr || object->property("i18nRuntimeText").toBool()) {
         return;
     }
 
@@ -10294,7 +10304,12 @@ void MainWindow::translateObjectTree(QObject *object)
                                    : group->property("i18nSourceTitle").toString();
         if (!source.trimmed().isEmpty()) {
             group->setProperty("i18nSourceTitle", source);
-            group->setTitle(uiTextFromSource("text", source));
+            QString title = uiTextFromSource("text", source);
+            const QVariant number = group->property("i18nTitleNumber");
+            if (number.isValid()) {
+                title = title.arg(number.toInt());
+            }
+            group->setTitle(title);
         }
     } else if (QLabel *label = qobject_cast<QLabel *>(object)) {
         const QString source = label->property("i18nSourceText").toString().isEmpty()
@@ -10410,6 +10425,11 @@ void MainWindow::applyUiLanguage()
     // user changed language, the generic translator could capture/restore the
     // previous translated caption as if it were the source text, so menu and tab
     // labels appeared to change only after restarting the application.
+    if (m_logbookDialog) {
+        m_logbookDialog->setTextTranslator([this](const QString &source) {
+            return uiTextFromSource("text", source);
+        });
+    }
     applyUiLanguageToObjectTree(this);
     setWindowTitle(MadModemIdentity::windowTitle());
 
@@ -15565,6 +15585,11 @@ void MainWindow::sendHellTxText()
 }
 
 
+static QString contestMacroSettingsPrefix(const QString &root, const QString &profileId, int index)
+{
+    return root + QStringLiteral("/macroOverrides/%1/%2/").arg(profileId).arg(index);
+}
+
 void MainWindow::editRttyMacros()
 {
     const bool contestActive = m_chkRttyContestMode != nullptr && m_chkRttyContestMode->isChecked() &&
@@ -15578,7 +15603,7 @@ void MainWindow::editRttyMacros()
         const RttyContestProfile *profile = currentRttyContestProfile();
         if (profile == nullptr || index >= profile->macros.size()) return;
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
-        const QString base = contestSettingsRoot() + QStringLiteral("/macroOverrides/%1/%2/").arg(profile->id).arg(index);
+        const QString base = contestMacroSettingsPrefix(contestSettingsRoot(), profile->id, index);
         const QString currentLabel = settings.value(base + QStringLiteral("label"), profile->macros.at(index).label).toString();
         const QString currentText = settings.value(base + QStringLiteral("text"), profile->macros.at(index).text).toString();
         const QString label = QInputDialog::getText(this, uiText("macro_label", "Macro label"), uiText("macro_label_prompt", "Button label"), QLineEdit::Normal, currentLabel, &ok);
@@ -20355,6 +20380,7 @@ void MainWindow::refreshTextMacroButtons()
 
             const QString label = m_settings.textMacroLabels.value(i, QString("Macro %1").arg(i + 1));
             const QString text = m_settings.textMacroTexts.value(i);
+            button->setProperty("i18nRuntimeText", true);
             button->setText(label);
             button->setToolTip(QString("Transmit macro: %1\n\n%2").arg(label, text));
             button->setStatusTip(button->toolTip());
@@ -20369,10 +20395,11 @@ void MainWindow::refreshTextMacroButtons()
         for (int i = 0; i < buttons.size(); ++i) {
             QPushButton *button = buttons.at(i);
             if (button == nullptr) continue;
+            button->setProperty("i18nRuntimeText", true);
             if (contestProfile != nullptr && i < contestProfile->macros.size()) {
                 const RttyContestMacroRule &macro = contestProfile->macros.at(i);
                 QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
-                const QString base = contestSettingsRoot() + QStringLiteral("/macroOverrides/%1/%2/").arg(contestProfile->id).arg(i);
+                const QString base = contestMacroSettingsPrefix(contestSettingsRoot(), contestProfile->id, i);
                 const QString label = settings.value(base + QStringLiteral("label"), macro.label).toString();
                 const QString macroText = settings.value(base + QStringLiteral("text"), macro.text).toString();
                 button->setEnabled(true);
@@ -20963,7 +20990,7 @@ void MainWindow::sendRttyContestMacro(int index)
         }
     }
     QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
-    const QString base = contestSettingsRoot() + QStringLiteral("/macroOverrides/%1/%2/").arg(profile->id).arg(index);
+    const QString base = contestMacroSettingsPrefix(contestSettingsRoot(), profile->id, index);
     const QString macroText = settings.value(base + QStringLiteral("text"), profile->macros.at(index).text).toString();
     startTextModeTx(expandRttyContestTemplate(macroText));
 }
@@ -22623,22 +22650,44 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
     }
 
     QString currentPath = m_logbook.fileName().trimmed();
-    if (currentPath.isEmpty()) {
+    const bool qlogActive = m_logbookStore->usesQLog();
+    if (currentPath.isEmpty() && !qlogActive)
         currentPath = AdifLogbook::defaultPath();
-    }
 
     QElapsedTimer settingsOpenTimer;
     settingsOpenTimer.start();
 
+    AppSettingsDialog::ContestMacroBank contestMacros;
+    QString macroSettingsRoot;
+    QString macroProfileId;
+    const QString mode = ui->cmbMode->currentText();
+    if ((mode == CwDecoder::modeName() || mode == RttyDecoder::modeName()) &&
+        m_chkRttyContestMode != nullptr && m_chkRttyContestMode->isChecked()) {
+        if (const auto *profile = currentRttyContestProfile()) {
+            macroSettingsRoot = contestSettingsRoot();
+            macroProfileId = profile->id;
+            contestMacros.title = QStringLiteral("%1 · %2").arg(mode, profile->name);
+            QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+            const int count = qMin(6, int(profile->macros.size()));
+            for (int i = 0; i < count; ++i) {
+                const auto &macro = profile->macros.at(i);
+                const QString base = contestMacroSettingsPrefix(macroSettingsRoot, macroProfileId, i);
+                contestMacros.labels << settings.value(base + QStringLiteral("label"), macro.label).toString();
+                contestMacros.texts << settings.value(base + QStringLiteral("text"), macro.text).toString();
+            }
+        }
+    }
+
     AppSettingsDialog dialog(
         m_settings,
         currentPath,
-        AdifLogbook::defaultPath(),
+        qlogActive ? QString() : AdifLogbook::defaultPath(),
         schedulerEntries(),
         [this](const QString &source) { return uiTextFromSource("text", source); },
         [this](const QString &key, const QString &fallback) { return uiText(key, fallback); },
         page,
-        this);
+        this,
+        contestMacros);
 
     const qint64 settingsConstructMs = settingsOpenTimer.elapsed();
 
@@ -22900,6 +22949,19 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
     const AppSettings oldSettings = m_settings;
     const QString oldLogbookPath = currentPath;
     m_settings = dialog.settings();
+    const auto &editedMacros = dialog.contestMacros();
+    if (editedMacros.labels != contestMacros.labels || editedMacros.texts != contestMacros.texts) {
+        QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+        for (int i = 0; i < editedMacros.labels.size(); ++i) {
+            const QString base = contestMacroSettingsPrefix(macroSettingsRoot, macroProfileId, i);
+            if (editedMacros.labels.at(i) != contestMacros.labels.at(i)) {
+                settings.setValue(base + QStringLiteral("label"), editedMacros.labels.at(i));
+            }
+            if (editedMacros.texts.at(i) != contestMacros.texts.at(i)) {
+                settings.setValue(base + QStringLiteral("text"), editedMacros.texts.at(i));
+            }
+        }
+    }
     if(m_settings.sessionDiagnosticsEnabled && (!SessionDiagnostics::instance().enabled() || QDir(oldSettings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():oldSettings.sessionDiagnosticsFolder).absolutePath()!=QDir(m_settings.sessionDiagnosticsFolder.isEmpty()?SessionDiagnostics::defaultFolder():m_settings.sessionDiagnosticsFolder).absolutePath())) {
         if(!SessionDiagnostics::instance().start(m_settings.sessionDiagnosticsFolder))appendLog(SessionDiagnostics::instance().error());
     } else if(!m_settings.sessionDiagnosticsEnabled)SessionDiagnostics::instance().stop();
@@ -22910,7 +22972,7 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
     savePersistentSettings();
 
     const QString newLogbookPath = dialog.selectedLogbookPath().trimmed();
-    const bool logbookPathChanged = !newLogbookPath.isEmpty() &&
+    const bool logbookPathChanged = !qlogActive && !newLogbookPath.isEmpty() &&
         QFileInfo(newLogbookPath).absoluteFilePath() != QFileInfo(oldLogbookPath).absoluteFilePath();
     if (logbookPathChanged) {
         m_logbookStore->reload(newLogbookPath, [this, newLogbookPath, oldLogbookPath](int count, const QString &error) {
@@ -23156,22 +23218,36 @@ void MainWindow::updateSstvTxPreparedImage()
 
 void MainWindow::showLogbookDialog()
 {
-    LogbookDialog dialog(&m_logbook, &m_settings, this);
-    dialog.setStore(m_logbookStore);
-    dialog.setTextTranslator([this](const QString &source) {
-        return uiTextFromSource("text", source);
-    });
-    applyUiLanguageToObjectTree(&dialog);
-    connect(&dialog, &LogbookDialog::logbookChanged,
-            this, [this]() {
-                queueLogbookIndexRebuild();
-                refreshLogbookHighlights();
-                refreshQsoMaps();
-                appendLog(QString("Logbook updated: %1 QSOs.").arg(m_logbook.count()));
-            });
-    dialog.exec();
-    refreshLogbookHighlights();
-    refreshQsoMaps();
+    if (m_logbookStore && m_logbookStore->usesQLog()) {
+        m_logbookStore->openQLog([this](int result, const QString &error) {
+            if (result < 0) {
+                QMessageBox::warning(this, uiText("logbook", "Logbook"), error);
+            }
+        });
+        return;
+    }
+    if (!m_logbookDialog) {
+        m_logbookDialog = new LogbookDialog(&m_logbook, &m_settings, this);
+        m_logbookDialog->setAttribute(Qt::WA_QuitOnClose, false);
+        m_logbookDialog->setProperty("i18nRuntimeText", true); // Translates its own controls and data independently.
+        m_logbookDialog->setStore(m_logbookStore);
+        m_logbookDialog->setTextTranslator([this](const QString &source) {
+            return uiTextFromSource("text", source);
+        });
+        connect(m_logbookDialog, &LogbookDialog::qsoAdded, this, [this](const LogbookEntry &entry) {
+            queueLogbookIndexAdd(entry);
+            broadcastLoggedQsoUdp(entry);
+            refreshLogbookHighlights(true);
+            refreshQsoMaps();
+        });
+        connect(m_logbookDialog, &LogbookDialog::logbookChanged, this, [this] {
+            appendLog(QString("Logbook updated: %1 QSOs.").arg(m_logbook.count()));
+        });
+    }
+    m_logbookDialog->refreshFromStore();
+    m_logbookDialog->show();
+    m_logbookDialog->raise();
+    m_logbookDialog->activateWindow();
 }
 
 

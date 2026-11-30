@@ -586,7 +586,8 @@ AppSettingsDialog::AppSettingsDialog(const AppSettings &settings,
                                      TextTranslator textTranslator,
                                      SchedulerTranslator schedulerTranslator,
                                      InitialPage initialPage,
-                                     QWidget *parent)
+                                     QWidget *parent,
+                                     ContestMacroBank contestMacros)
     : QDialog(parent),
       m_initialSettings(settings),
       m_resultSettings(settings),
@@ -596,7 +597,8 @@ AppSettingsDialog::AppSettingsDialog(const AppSettings &settings,
       m_initialSchedulerEntries(schedulerEntries),
       m_resultSchedulerEntries(schedulerEntries),
       m_textTranslator(std::move(textTranslator)),
-      m_schedulerTranslator(std::move(schedulerTranslator))
+      m_schedulerTranslator(std::move(schedulerTranslator)),
+      m_contestMacros(std::move(contestMacros))
 {
     setWindowTitle(L(QStringLiteral("Settings")));
     setWindowModality(Qt::ApplicationModal);
@@ -1076,51 +1078,74 @@ QWidget *AppSettingsDialog::makeUserQthMacrosPage()
     variablesLayout->addWidget(tokensGroup);
     variablesLayout->addStretch(1);
 
-    QWidget *macrosContent = new QWidget;
-    QVBoxLayout *macrosLayout = new QVBoxLayout(macrosContent);
-    macrosLayout->setContentsMargins(8, 8, 8, 8);
-    macrosLayout->setSpacing(8);
+    auto makeMacroEditors = [this, &makeLineEdit, &makeFieldLabel](int count, const QStringList &labels, const QStringList &texts,
+                                   QList<QLineEdit *> &labelEdits, QList<QPlainTextEdit *> &textEdits) {
+        auto *macrosContent = new QWidget;
+        auto *macrosLayout = new QVBoxLayout(macrosContent);
+        macrosLayout->setContentsMargins(8, 8, 8, 8);
+        macrosLayout->setSpacing(8);
+        labelEdits.clear();
+        textEdits.clear();
 
-    m_macroLabelEdits.clear();
-    m_macroTextEdits.clear();
+        for (int i = 0; i < count; ++i) {
+            QGroupBox *macroGroup = new QGroupBox(L(QStringLiteral("Macro %1")).arg(i + 1), macrosContent);
+            macroGroup->setProperty("i18nSourceTitle", QStringLiteral("Macro %1"));
+            macroGroup->setProperty("i18nTitleNumber", i + 1);
+            macroGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+            QGridLayout *grid = new QGridLayout(macroGroup);
+            grid->setContentsMargins(10, 12, 10, 10);
+            grid->setHorizontalSpacing(8);
+            grid->setVerticalSpacing(5);
+            grid->setColumnStretch(1, 1);
 
-    for (int i = 0; i < 6; ++i) {
-        QGroupBox *macroGroup = new QGroupBox(L(QStringLiteral("Macro %1")).arg(i + 1), macrosContent);
-        macroGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
-        QGridLayout *grid = new QGridLayout(macroGroup);
-        grid->setContentsMargins(10, 12, 10, 10);
-        grid->setHorizontalSpacing(8);
-        grid->setVerticalSpacing(5);
-        grid->setColumnStretch(1, 1);
+            QLineEdit *labelEdit = makeLineEdit(macroGroup, QStringLiteral("button label %1").arg(i + 1));
+            QPlainTextEdit *textEdit = new QPlainTextEdit(macroGroup);
+            textEdit->setMinimumHeight(62);
+            textEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            textEdit->setPlaceholderText(MadModemI18n::placeholder(QStringLiteral("Macro text with tokens, e.g. CQ CQ CQ de {MYCALL} {MYCALL} pse k")));
 
-        QLineEdit *labelEdit = makeLineEdit(macroGroup, QStringLiteral("button label %1").arg(i + 1));
-        QPlainTextEdit *textEdit = new QPlainTextEdit(macroGroup);
-        textEdit->setMinimumHeight(62);
-        textEdit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        textEdit->setPlaceholderText(MadModemI18n::placeholder(QStringLiteral("Macro text with tokens, e.g. CQ CQ CQ de {MYCALL} {MYCALL} pse k")));
+            labelEdit->setText(labels.value(i, L(QStringLiteral("Macro %1")).arg(i + 1)));
+            textEdit->setPlainText(texts.value(i));
 
-        labelEdit->setText(m_initialSettings.textMacroLabels.value(i, L(QStringLiteral("Macro %1")).arg(i + 1)));
-        textEdit->setPlainText(m_initialSettings.textMacroTexts.value(i));
+            labelEdits.append(labelEdit);
+            textEdits.append(textEdit);
 
-        m_macroLabelEdits.append(labelEdit);
-        m_macroTextEdits.append(textEdit);
+            QLabel *buttonLabel = makeFieldLabel(macroGroup, L(QStringLiteral("Button label")));
+            QLabel *textLabel = makeFieldLabel(macroGroup, L(QStringLiteral("Macro text")));
+            textLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
 
-        QLabel *buttonLabel = makeFieldLabel(macroGroup, L(QStringLiteral("Button label")));
-        QLabel *textLabel = makeFieldLabel(macroGroup, L(QStringLiteral("Macro text")));
-        textLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
+            grid->addWidget(buttonLabel, 0, 0);
+            grid->addWidget(labelEdit, 0, 1);
+            grid->addWidget(textLabel, 1, 0);
+            grid->addWidget(textEdit, 1, 1);
 
-        grid->addWidget(buttonLabel, 0, 0);
-        grid->addWidget(labelEdit, 0, 1);
-        grid->addWidget(textLabel, 1, 0);
-        grid->addWidget(textEdit, 1, 1);
+            macrosLayout->addWidget(macroGroup);
+        }
 
-        macrosLayout->addWidget(macroGroup);
-    }
+        macrosLayout->addStretch(1);
+        return macrosContent;
+    };
 
-    macrosLayout->addStretch(1);
-
+    QWidget *standardMacros = makeMacroEditors(6, m_initialSettings.textMacroLabels,
+                                                m_initialSettings.textMacroTexts,
+                                                m_macroLabelEdits, m_macroTextEdits);
     splitLayout->addWidget(variablesContent);
-    splitLayout->addWidget(macrosContent);
+    if (m_contestMacros.labels.isEmpty()) {
+        splitLayout->addWidget(standardMacros);
+    } else {
+        auto *macroTabs = new QTabWidget;
+        macroTabs->setObjectName(QStringLiteral("textMacroBanks"));
+        auto *contestMacros = makeMacroEditors(int(m_contestMacros.labels.size()), m_contestMacros.labels,
+                                                m_contestMacros.texts, m_contestMacroLabelEdits,
+                                                m_contestMacroTextEdits);
+        auto *profileName = new QLabel(m_contestMacros.title, contestMacros);
+        profileName->setTextFormat(Qt::PlainText);
+        auto *contestLayout = static_cast<QVBoxLayout *>(contestMacros->layout());
+        contestLayout->insertWidget(0, profileName);
+        macroTabs->addTab(contestMacros, L(QStringLiteral("Contest macros")));
+        macroTabs->addTab(standardMacros, L(QStringLiteral("Standard macros")));
+        splitLayout->addWidget(macroTabs);
+    }
     QScrollArea *scroll = new QScrollArea(this);
     scroll->setObjectName(QStringLiteral("userQthCombinedScroll"));
     scroll->setWidgetResizable(true);
@@ -1193,25 +1218,25 @@ QWidget *AppSettingsDialog::makeLogbookPage()
     layout->setContentsMargins(12, 10, 12, 10);
     layout->setSpacing(10);
 
-    QGroupBox *logbookGroup = new QGroupBox(L(QStringLiteral("Logbook file")), holder);
-    logbookGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
-    QVBoxLayout *logbookLayout = new QVBoxLayout(logbookGroup);
-    logbookLayout->setContentsMargins(10, 8, 10, 10);
-    logbookLayout->setSpacing(0);
-    m_logbookPage = new LogbookSettingsDialog(m_currentLogbookPath, m_defaultLogbookPath, logbookGroup);
-    m_logbookPage->setTextTranslator([this](const QString &source) { return L(source); });
-    prepareEmbeddedDialog(m_logbookPage);
-    compactEmbeddedSettingsWidgets(m_logbookPage);
-    logbookLayout->addWidget(m_logbookPage);
-
     QVBoxLayout *topRow = new QVBoxLayout;
     topRow->setContentsMargins(0, 0, 0, 0);
     topRow->setSpacing(10);
+    if (!m_defaultLogbookPath.isEmpty()) {
+        auto *logbookGroup = new QGroupBox(L(QStringLiteral("Logbook file")), holder);
+        logbookGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+        auto *logbookLayout = new QVBoxLayout(logbookGroup);
+        logbookLayout->setContentsMargins(10, 8, 10, 10);
+        logbookLayout->setSpacing(0);
+        m_logbookPage = new LogbookSettingsDialog(m_currentLogbookPath, m_defaultLogbookPath, logbookGroup);
+        m_logbookPage->setTextTranslator([this](const QString &source) { return L(source); });
+        prepareEmbeddedDialog(m_logbookPage);
+        compactEmbeddedSettingsWidgets(m_logbookPage);
+        logbookLayout->addWidget(m_logbookPage);
+        topRow->addWidget(logbookGroup, 1);
+    }
     QWidget *appearancePanel = makeAppearancePage();
     appearancePanel->setParent(holder);
     appearancePanel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
-    logbookGroup->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
-    topRow->addWidget(logbookGroup, 1);
     topRow->addWidget(appearancePanel, 1);
     layout->addLayout(topRow);
 
@@ -2442,6 +2467,11 @@ void AppSettingsDialog::collectSettings()
         }
         merged.textMacroLabels = labels;
         merged.textMacroTexts = texts;
+
+        for (int i = 0; i < m_contestMacroLabelEdits.size(); ++i) {
+            m_contestMacros.labels[i] = m_contestMacroLabelEdits.at(i)->text().trimmed();
+            m_contestMacros.texts[i] = m_contestMacroTextEdits.at(i)->toPlainText();
+        }
 
         // Keep the legacy FT identity synchronized.  Other parts of the app
         // still consume these fields for standard FT messages and QSO-map home

@@ -1,0 +1,63 @@
+<RCC>
+    <qresource prefix="/res">
+        <file>stylesheet.css</file>
+        <file>qlog.png</file>
+        <file>data/cty.csv</file>
+        <file alias="data/cty-copyright.txt">../LICENSE.CTY</file>
+        <file>data/dxcc.json</file>
+        <file>data/legacy_modes.json</file>
+        <file>data/contests.json</file>
+        <file>data/propagation_modes.json</file>
+        <file>sql/migration_001.sql</file>
+        <file>sql/contests.sql</file>
+        <file>sql/migration_002.sql</file>
+        <file>data/sat_modes.json</file>
+        <file>sql/migration_003.sql</file>
+        <file>sql/migration_004.sql</file>
+        <file>sql/migration_005.sql</file>
+        <file>sql/migration_006.sql</file>
+        <file>sql/migration_007.sql</file>
+        <file>data/timezone21.bin</file>
+        <file>sql/migration_008.sql</file>
+        <file>sql/migration_009.sql</file>
+        <file>sql/migration_010.sql</file>
+        <file>sql/migration_011.sql</file>
+        <file>sql/migration_012.sql</file>
+        <file>sql/migration_013.sql</file>
+        <file>sql/migration_014.sql</file>
+        <file>sql/migration_015.sql</file>
+        <file>sql/migration_016.sql</file>
+        <file>sql/migration_017.sql</file>
+        <file>sql/migration_018.sql</file>
+        <file>sql/migration_019.sql</file>
+        <file>sql/migration_020.sql</file>
+        <file>sql/migration_021.sql</file>
+        <file>sql/migration_022.sql</file>
+        <file>sql/migration_023.sql</file>
+        <file>sql/migration_024.sql</file>
+        <file>sql/migration_025.sql</file>
+        <file>sql/migration_026.sql</file>
+        <file>sql/migration_027.sql</file>
+        <file>sql/migration_028.sql</file>
+        <file>sql/migration_029.sql</file>
+        <file>sql/migration_030.sql</file>
+        <file>sql/migration_031.sql</file>
+        <file>sql/migration_032.sql</file>
+        <file>sql/migration_033.sql</file>
+        <file>sql/migration_034.sql</file>
+        <file>sql/migration_035.sql</file>
+        <file>sql/migration_036.sql</file>
+        <file>sql/migration_037.sql</file>
+        <file>sql/migration_038.sql</file>
+        <file>sql/migration_039.sql</file>
+        <file>sql/migration_040.sql</file>
+        <file>sql/migration_041.sql</file>
+        <file>sql/migration_042.sql</file>
+        <file>sql/migration_043.sql</file>
+        <file>sql/migration_044.sql</file>
+            <file>i18n/qlog_it.qm</file>
+        <file>i18n/qlog_de.qm</file>
+        <file>i18n/qlog_fr.qm</file>
+        <file>i18n/qlog_cs.qm</file>
+</qresource>
+</RCC>

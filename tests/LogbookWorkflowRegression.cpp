@@ -1,4 +1,5 @@
 #include "dialogs/LogbookDialog.h"
+#include "third_party/qlog_gpl/QLogSmartSearchBox.h"
 #include "widgets/QsoMapWidget.h"
 #include "settings/AppSettings.h"
 #include "audio/TxPlaybackWatchdog.h"
@@ -41,18 +42,20 @@ int main(int argc,char** argv) {
    MadModemUi::applyUiTheme(app,theme);MadModemI18n::setLanguageCode("it");
    LogbookDialog dialog(&log);dialog.setTextTranslator([](const QString& text){return MadModemI18n::text(text);});dialog.resize(960,640);dialog.show();app.processEvents();
    auto* table=dialog.findChild<QTableWidget*>("logbookTable");
-   auto* band=dialog.findChild<QComboBox*>("logbookBand");auto* mode=dialog.findChild<QComboBox*>("logbookMode");
+   auto* band=dialog.findChild<QLogSmartSearchBox*>("logbookBand");auto* mode=dialog.findChild<QLogSmartSearchBox*>("logbookMode");
    auto* period=dialog.findChild<QComboBox*>("logbookPeriod");auto* scope=dialog.findChild<QComboBox*>("logbookOutputScope");
    auto refresh=[&]{QMetaObject::invokeMethod(&dialog,"refreshTable");app.processEvents();};
    check(table && table->rowCount()==5,"all records visible initially");
-   band->setCurrentText("2m");mode->setCurrentText("FT8");refresh();
+   band->setCurrentValue("2m");mode->setCurrentValue("FT8");refresh();
    check(table->rowCount()==3,"2m and FT8 filters exclude 12m and FT4");
    period->setCurrentIndex(4);
    dialog.findChild<QDateTimeEdit*>("logbookFromUtc")->setDateTime(date.addSecs(60));
    dialog.findChild<QDateTimeEdit*>("logbookUntilUtc")->setDateTime(date.addSecs(120));refresh();
    check(table->rowCount()==1 && table->item(0,1)->text()=="F2ABC","UTC interval includes start and excludes end");
    period->setCurrentIndex(0);refresh();table->sortItems(1,Qt::DescendingOrder);table->selectRow(0);
-   check(scope->currentIndex()==1 && scope->currentText().contains("(1)"),"selection switches output scope with count");
+   check(scope->currentIndex()==0,"selection leaves export scope unchanged");
+   scope->setCurrentIndex(1);
+   check(scope->currentText().contains("(1)"),"selected scope shows an explicit count");
    if(theme=="classic_dark") {
     const auto exported=temp.filePath("selected.adi");
     bool sawFileDialog=false;
@@ -66,8 +69,13 @@ int main(int argc,char** argv) {
     const auto records=AdifLogbook::parseAdif(QString::fromUtf8(result.readAll()));
     check(records.size()==1 && records.first().callsign=="F3ABC","sorted selection exports the correct contact only");
    }
-   dialog.findChild<QPushButton*>("logbookClearSelection")->click();check(scope->currentIndex()==0,"clearing selection returns to visible scope");
-   dialog.findChild<QPushButton*>("logbookSelectVisible")->click();check(scope->currentText().contains("(3)"),"select visible uses the filtered set");
+   table->clearSelection();
+   check(scope->currentIndex()==1 && !dialog.findChild<QAction*>("logbookExportAdif")->isEnabled(),
+         "clearing selection cannot silently broaden a selected-scope export");
+   QMetaObject::invokeMethod(&dialog,"selectAllRows");
+   check(scope->currentText().contains("(3)"),"select all uses the filtered set");
+   table->clearSelection();
+   scope->setCurrentIndex(0);
    check(dialog.size().width()<=960 && table->height()>200,"compact screen retains usable table area");
    if(qEnvironmentVariableIsSet("MM_WORKFLOW_SCREENSHOTS")) dialog.grab().save("logbook-"+theme+".png");
   }

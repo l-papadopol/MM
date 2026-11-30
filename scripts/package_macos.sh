@@ -39,6 +39,7 @@ if [[ ! -x "$MACDEPLOYQT" ]]; then
 fi
 
 mkdir -p "$DIST_DIR" "$FW_DIR"
+test -x "$APP_PATH/Contents/MacOS/qlog-madmodem"
 
 # Keep data files in the location expected by the current runtime code.
 mkdir -p "$APP_PATH/Contents/MacOS"
@@ -52,7 +53,7 @@ mkdir -p "$APP_PATH/Contents/MacOS"
 # VirtualKeyboard...), which broke arm64 packaging.  MadModem only needs the
 # small QML map files plus QtQuick/QtLocation/QtPositioning imports, copied
 # explicitly below.
-"$MACDEPLOYQT" "$APP_PATH" -verbose=2 -no-codesign || {
+"$MACDEPLOYQT" "$APP_PATH" -executable="$APP_PATH/Contents/MacOS/qlog-madmodem" -verbose=2 -no-codesign || {
     echo "ERROR: macdeployqt failed" >&2
     exit 1
 }
@@ -214,6 +215,9 @@ required_frameworks=(
     QtPrintSupport
     QtHelp
     QtSql
+    QtCharts
+    QtSvg
+    QtXml
     QtQml
     QtQuick
     QtLocation

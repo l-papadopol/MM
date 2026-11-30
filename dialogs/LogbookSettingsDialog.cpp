@@ -104,7 +104,7 @@ void LogbookSettingsDialog::refreshLabels()
 {
     setWindowTitle(L("Logbook file settings"));
     if (m_lblDescription != nullptr) {
-        m_lblDescription->setText(L("MadModem keeps the internal logbook as one ADIF file. Choose where that file is stored. The default path is beside the application executable."));
+        m_lblDescription->setText(L("Choose the active ADIF file for new QSOs. To merge a second logbook, use Import ADIF."));
     }
     if (m_lblCurrentCaption != nullptr) {
         m_lblCurrentCaption->setText(L("Logbook file"));
@@ -137,7 +137,8 @@ void LogbookSettingsDialog::browsePath()
     const QString fileName = QFileDialog::getSaveFileName(this,
                                                           L("Select logbook ADIF file"),
                                                           current,
-                                                          L("ADIF files (*.adi *.adif);;All files (*)"));
+                                                          L("ADIF files (*.adi *.adif);;All files (*)"), nullptr,
+                                                          QFileDialog::DontConfirmOverwrite);
     if (!fileName.isEmpty() && m_editPath != nullptr) {
         m_editPath->setText(QDir::toNativeSeparators(fileName));
     }
@@ -169,7 +170,7 @@ void LogbookSettingsDialog::validatePath()
         if (!dir.exists()) {
             warning = L("The folder does not exist yet. MadModem will try to create it when saving the logbook.");
         }
-        if (info.fileName().trimmed().isEmpty()) {
+        if (info.fileName().trimmed().isEmpty() || info.isDir()) {
             ok = false;
             warning = L("Please include a file name, for example logbook.adi.");
         }

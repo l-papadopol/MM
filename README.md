@@ -1,11 +1,41 @@
 # MadModem 0.6.6
 
 **MadModem (MM)** è un'applicazione libera per radioamatori: modi digitali, audio,
-waterfall, controllo radio e rotore, logbook ADIF e mappe in un unico programma Qt.
+waterfall, controllo radio e rotore, logbook QLog e mappe in un unico programma Qt.
 Sviluppato da **Lucian-Ioan Papadopol, IZ6NNH** — [madexp.it](https://www.madexp.it).
 
 Free amateur-radio software combining digital modes, CAT/PTT, antenna rotator
 control and logging. Interface and built-in help are available in six languages.
+
+## Più decodifiche con impulsi e Doppler
+
+MadModem combina **Auto-NB2**, recupero dei segnali deboli e correzione
+Doppler in ricezione. Nel banco sintetico FT8 con rumore impulsivo ha
+recuperato **148 messaggi corretti contro 128 di JTDX (+16%)**. Nei periodi
+con deriva, MadModem ha recuperato **114 FT8 e 104 FT4**, contro **101 FT8
+e 81 FT4** di JTDX.
+
+| Messaggi corretti nel banco sintetico | **MadModem R10** | JTDX | MSHV | WSJT-X |
+| --- | ---: | ---: | ---: | ---: |
+| FT8, combinazioni di disturbi | **303** | 283 | 242 | 241 |
+| FT4, combinazioni di disturbi | **236** | 176 | 186 | 183 |
+| FT8, prova estrema da 48 portanti per periodo | **7** | 3 | 3 | 3 |
+| FT4, prova estrema da 48 portanti per periodo | **3** | 0 | 0 | 0 |
+
+Il confronto usa gli stessi ingressi per tutti i decoder. Il banco
+incrocia impulsi, QSB globale e selettivo, sovrapposizioni e Doppler.
+Il banco con deriva usa un contesto VHF. Nelle combinazioni di disturbi
+in FT4 MadModem ha recuperato il 34% di messaggi in più rispetto a JTDX.
+Nel fattoriale FT8 la R10 ha emesso un falso, mentre JTDX, MSHV e
+WSJT-X ne hanno emessi zero. La R10 ha richiesto in media 5,11 s di
+CPU per periodo FT8 e 1,22 s per FT4, contro 2,95 s e 0,42 s di JTDX.
+
+Sulle [registrazioni di IC8TEM](https://github.com/ic8tem/MadModem-test-recordings/tree/47b3538d2f997f878811986ba599b8e72ab10631)
+la R10 ha mantenuto i 2.153 riscontri FT8 della R9 sui 40 m e ha scartato
+i due sospetti rimasti tra i sei verificati sull'audio. In una prova in
+stazione del 29 novembre 2026 sui 20 m, alle 18:42:45 UTC, MadModem ha mostrato
+quattro decodifiche contro tre di JTDX. Il messaggio in più era
+`CQ IK4LZH JN54` a −19 dB.
 
 ## Funzioni
 
@@ -14,7 +44,8 @@ control and logging. Interface and built-in help are available in six languages.
 - Noise blanker RX NB2 per FT8, FT4, CW, RTTY e altri modi, e notch delle portanti MSK144; durata dei ping.
 - CAT/PTT Hamlib, split Rig/Fake It, potenza RF per banda e strumenti Po/ROS/ALC.
 - Ricevitori CW nativo e neurale, skimmer CW/RTTY, manipolazione audio e seriale.
-- Logbook ADIF, strumenti contest, fonti del locatore, indicatori e filtro LoTW.
+- Registro QLog con profili di stazione, filtri, statistiche, diplomi, QSL, contest e servizi online.
+- Fonti del locatore, indicatori e filtro LoTW.
 - Mappe QSO, inseguimento rotore, scheduler UTC, macro, registrazione e analisi WAV.
 - Temi grafici, incluso YA-NEC; log operativo e diagnostica di sessione compressa.
 
@@ -22,39 +53,18 @@ I contributi di **Costantino Cerrotta, IC8TEM** sono integrati in MadModem.
 Funzioni e comandi sono descritti nella [guida agli strumenti](docs/FEATURES.md).
 Crediti completi in [AUTHORS.md](AUTHORS.md).
 
-## Benchmark FT8 e FT4 della R10
+## Registro QLog
 
-Il confronto comprende **1.988 esecuzioni offline**, su **136 WAV di IC8TEM**
-e **148 periodi sintetici** per ciascuno dei sette decoder. Il banco fattoriale
-incrocia rumore impulsivo, QSB globale e selettivo, sovrapposizioni e Doppler
-in 32 combinazioni per modo. Il test Mega combina tutti i disturbi con 48
-portanti per periodo. Per MadModem sono attivi Auto-NB2 e, nei sintetici VHF,
-la correzione Doppler.
+MadModem avvia QLog in background e apre la sua finestra con **Ctrl+L**.
+I QSO e gli indicatori di attività usano il database SQLite di QLog. Per
+importare un registro esistente o esportare ADIF, usa il menu **Logbook**
+della finestra QLog.
 
-Le colonne dei sintetici mostrano **messaggi corretti / falsi**, su 768
-trasmissioni per modo nel fattoriale e 288 nel Mega. La colonna dei 40 m
-mostra i messaggi con riscontro nei log di IC8TEM e quanti dei sei sospetti
-già verificati sull'audio sono riemersi.
-
-| Decoder | FT8 fattoriale | FT4 fattoriale | FT8 Mega | FT4 Mega | IC8TEM FT8 40 m, riscontri / sospetti su 6 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| MadModem R7 | 303 / 2 | 236 / 0 | 7 / 0 | 3 / 0 | 2.152 / 5 |
-| MadModem R8 | 304 / 2 | 236 / 0 | 7 / 0 | 3 / 0 | 2.155 / 4 |
-| MadModem R9 | 303 / 1 | 236 / 0 | 7 / 0 | 3 / 0 | 2.153 / 2 |
-| **MadModem R10** | **303 / 1** | **236 / 0** | **7 / 0** | **3 / 0** | **2.153 / 0** |
-| JTDX | 283 / 0 | 176 / 0 | 3 / 0 | 0 / 0 | 2.076 / 2 |
-| MSHV | 242 / 0 | 186 / 0 | 3 / 1 | 0 / 0 | 2.160 / 2 |
-| WSJT-X | 241 / 0 | 183 / 0 | 3 / 0 | 0 / 0 | 2.115 / 2 |
-
-Nei 40 m la R10 mantiene i 2.153 riscontri FT8 della R9 e scarta entrambi
-i sospetti che la R9 riportava. I log sul traffico reale offrono una copertura
-parziale. Nel fattoriale FT8 la R10 supera JTDX di 20 messaggi corretti e
-produce un falso. La R10 richiede in media 5,11 s di CPU per periodo FT8 e
-1,22 s per FT4, mentre JTDX richiede 2,95 s e 0,42 s.
-
-Versioni dei decoder, condizioni, tempi e risultati per periodo sono nel
-[foglio completo del benchmark FT8/FT4](docs/benchmarks/MadModem_Benchmark_FT8_FT4.xlsx).
-Le registrazioni sono disponibili nel [repository di IC8TEM](https://github.com/ic8tem/MadModem-test-recordings/tree/47b3538d2f997f878811986ba599b8e72ab10631).
+La finestra mantiene la tabella e i dialoghi originali di QLog per ricerca,
+filtri e colonne, ADIF, Cabrillo, diplomi e QSL. Il menu **Online and QSL**
+gestisce HamQTH, QRZ.com, LoTW, eQSL, Club Log, HRDLog.net, Cloudlog e Wavelog.
+**View** apre i pannelli statistiche e ON4KST. Le password e le chiavi API
+sono gestite dal portachiavi del sistema operativo.
 
 ## Download e installazione
 

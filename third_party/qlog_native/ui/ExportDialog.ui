@@ -1,0 +1,796 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ExportDialog</class>
+ <widget class="QDialog" name="ExportDialog">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>465</width>
+    <height>606</height>
+   </rect>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>465</width>
+    <height>0</height>
+   </size>
+  </property>
+  <property name="windowTitle">
+   <string>Export Selected QSOs</string>
+  </property>
+  <property name="modal">
+   <bool>true</bool>
+  </property>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <widget class="QGroupBox" name="groupBox">
+     <property name="title">
+      <string>File</string>
+     </property>
+     <layout class="QGridLayout" name="gridLayout">
+      <item row="0" column="0">
+       <widget class="QLineEdit" name="fileEdit">
+        <property name="focusPolicy">
+         <enum>Qt::ClickFocus</enum>
+        </property>
+        <property name="readOnly">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QPushButton" name="browseButton">
+        <property name="text">
+         <string>Browse</string>
+        </property>
+        <property name="icon">
+         <iconset theme="folder-open">
+          <normaloff>.</normaloff>.</iconset>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="2">
+       <widget class="QComboBox" name="typeSelect">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <item>
+         <property name="text">
+          <string notr="true">ADI</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>ADX</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>CSV</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>JSON</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>POTA</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="settingGroup">
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+       <horstretch>0</horstretch>
+       <verstretch>0</verstretch>
+      </sizepolicy>
+     </property>
+     <property name="title">
+      <string/>
+     </property>
+     <layout class="QFormLayout" name="formLayout_2">
+      <item row="0" column="0">
+       <widget class="QLabel" name="label">
+        <property name="text">
+         <string>Export Type</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="exportTypeCombo">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="exportedColumnsLabel">
+        <property name="text">
+         <string>Column set</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <layout class="QHBoxLayout" name="horizontalLayout_4">
+        <property name="spacing">
+         <number>6</number>
+        </property>
+        <item>
+         <widget class="QComboBox" name="exportedColumnsCombo">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="toolTip">
+           <string>Select one of the pre-defined sets of columns or define your own set of columns</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="exportedColumnsButton">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="toolTip">
+           <string>Edit current set of columns</string>
+          </property>
+          <property name="text">
+           <string>Edit</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item row="2" column="1">
+       <widget class="QCheckBox" name="markAsSentCheckbox">
+        <property name="text">
+         <string>Mark exported QSOs As Sent</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="filterGroup">
+     <property name="enabled">
+      <bool>true</bool>
+     </property>
+     <property name="toolTip">
+      <string>Export only QSOs that match the active filters</string>
+     </property>
+     <property name="title">
+      <string>Filters</string>
+     </property>
+     <layout class="QFormLayout" name="formLayout">
+      <item row="0" column="0">
+       <widget class="QCheckBox" name="dateRangeCheckBox">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Minimum" vsizetype="Maximum">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected date range</string>
+        </property>
+        <property name="text">
+         <string>Date Range</string>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <layout class="QHBoxLayout" name="horizontalLayout">
+        <item>
+         <widget class="QDateEdit" name="startDateEdit">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Maximum">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="focusPolicy">
+           <enum>Qt::ClickFocus</enum>
+          </property>
+          <property name="toolTip">
+           <string>Export only QSOs that match the selected date range</string>
+          </property>
+          <property name="calendarPopup">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="endDateLabel">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="text">
+           <string notr="true">-</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QDateEdit" name="endDateEdit">
+          <property name="enabled">
+           <bool>false</bool>
+          </property>
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Maximum" vsizetype="Maximum">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="focusPolicy">
+           <enum>Qt::ClickFocus</enum>
+          </property>
+          <property name="toolTip">
+           <string>Export only QSOs that match the selected date range</string>
+          </property>
+          <property name="calendarPopup">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="horizontalSpacer_2">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>40</width>
+            <height>20</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </item>
+      <item row="2" column="0">
+       <widget class="QCheckBox" name="myCallsignCheckBox">
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected My Callsign</string>
+        </property>
+        <property name="text">
+         <string>My Callsign</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QComboBox" name="myCallsignComboBox">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected My Callsign</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="0">
+       <widget class="QCheckBox" name="myGridCheckBox">
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected My Gridsquare</string>
+        </property>
+        <property name="text">
+         <string>My Gridsquare</string>
+        </property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QComboBox" name="myGridComboBox">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected My Gridsquare</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="0">
+       <widget class="QCheckBox" name="qslSendViaCheckbox">
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected QSL Send Via value</string>
+        </property>
+        <property name="text">
+         <string>QSL Send via</string>
+        </property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QComboBox" name="qslSendViaComboBox">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="toolTip">
+         <string>Export only QSOs that match the selected QSL Send Via value</string>
+        </property>
+       </widget>
+      </item>
+      <item row="6" column="0">
+       <widget class="QCheckBox" name="addlSentStatusCheckbox">
+        <property name="toolTip">
+         <string>Include unusual QSO Sent statuses</string>
+        </property>
+        <property name="text">
+         <string>Include Sent Status</string>
+        </property>
+       </widget>
+      </item>
+      <item row="6" column="1">
+       <layout class="QHBoxLayout" name="sentStatusLayout">
+        <item>
+         <layout class="QVBoxLayout" name="verticalLayout_2">
+          <property name="spacing">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_2">
+            <property name="rightMargin">
+             <number>10</number>
+            </property>
+            <item>
+             <widget class="QCheckBox" name="addlSentStatusICheckBox">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="toolTip">
+               <string>Under normal circumstances this status means &lt;b&gt;&quot;Ignore/Invalid&quot;&lt;/b&gt;.&lt;br/&gt;However, it may sometimes be wanted to ignore this setting when sending a QSL.</string>
+              </property>
+              <property name="text">
+               <string>&quot;Ignore&quot;</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="addlSentStatusNCheckBox">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="toolTip">
+               <string>Under normal circumstances this status means &lt;b&gt;&quot;do not send&quot;&lt;/b&gt;.&lt;br/&gt;However, it may sometimes be wanted to ignore this setting when sending a QSL.</string>
+              </property>
+              <property name="text">
+               <string>&quot;No&quot;</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
+           <layout class="QHBoxLayout" name="horizontalLayout_3">
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="QCheckBox" name="addlSentStatusAlreadySentCheckBox">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+              <property name="toolTip">
+               <string>Resend already sent QSOs</string>
+              </property>
+              <property name="text">
+               <string>Already Sent</string>
+              </property>
+              <property name="checked">
+               <bool>true</bool>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </item>
+       </layout>
+      </item>
+      <item row="4" column="0">
+       <widget class="QCheckBox" name="userFilterCheckBox">
+        <property name="text">
+         <string>User Filter</string>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QComboBox" name="userFilterComboBox">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+        <property name="toolTip">
+         <string>Export QSOs that match the selected user QSO Filter</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QCheckBox" name="myStationProfileCheckbox">
+        <property name="text">
+         <string>Station Profile</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QComboBox" name="myStationProfileComboBox">
+        <property name="enabled">
+         <bool>false</bool>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="orientation">
+      <enum>Qt::Horizontal</enum>
+     </property>
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Close|QDialogButtonBox::Ok</set>
+     </property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <tabstops>
+  <tabstop>browseButton</tabstop>
+  <tabstop>typeSelect</tabstop>
+  <tabstop>exportTypeCombo</tabstop>
+  <tabstop>exportedColumnsCombo</tabstop>
+  <tabstop>exportedColumnsButton</tabstop>
+  <tabstop>markAsSentCheckbox</tabstop>
+  <tabstop>dateRangeCheckBox</tabstop>
+  <tabstop>myStationProfileCheckbox</tabstop>
+  <tabstop>myStationProfileComboBox</tabstop>
+  <tabstop>myCallsignCheckBox</tabstop>
+  <tabstop>myCallsignComboBox</tabstop>
+  <tabstop>myGridCheckBox</tabstop>
+  <tabstop>myGridComboBox</tabstop>
+  <tabstop>userFilterCheckBox</tabstop>
+  <tabstop>userFilterComboBox</tabstop>
+  <tabstop>qslSendViaCheckbox</tabstop>
+  <tabstop>qslSendViaComboBox</tabstop>
+  <tabstop>addlSentStatusCheckbox</tabstop>
+  <tabstop>addlSentStatusICheckBox</tabstop>
+  <tabstop>addlSentStatusNCheckBox</tabstop>
+  <tabstop>addlSentStatusAlreadySentCheckBox</tabstop>
+ </tabstops>
+ <resources/>
+ <connections>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>accepted()</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>runExport()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>266</x>
+     <y>536</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>157</x>
+     <y>274</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>buttonBox</sender>
+   <signal>rejected()</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>reject()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>334</x>
+     <y>536</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>286</x>
+     <y>274</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>browseButton</sender>
+   <signal>clicked()</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>browse()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>368</x>
+     <y>67</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>157</x>
+     <y>91</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>dateRangeCheckBox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleDateRange()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>124</x>
+     <y>258</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>157</x>
+     <y>91</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>myCallsignCheckBox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleMyCallsign()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>93</x>
+     <y>292</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>142</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>myGridCheckBox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleMyGridsquare()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>103</x>
+     <y>323</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>142</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>myCallsignComboBox</sender>
+   <signal>currentTextChanged(QString)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>myCallsignChanged(QString)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>443</x>
+     <y>302</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>142</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>exportedColumnsButton</sender>
+   <signal>clicked()</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>showColumnsSetting()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>442</x>
+     <y>159</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>179</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>qslSendViaCheckbox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleQslSendVia()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>119</x>
+     <y>396</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>212</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>exportTypeCombo</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>exportTypeChanged(int)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>443</x>
+     <y>126</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>212</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>exportedColumnsCombo</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>exportedColumnsComboChanged(int)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>356</x>
+     <y>159</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>229</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>addlSentStatusCheckbox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleSentStatus()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>174</x>
+     <y>428</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>237</x>
+     <y>220</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>userFilterCheckBox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleUserFilter()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>70</x>
+     <y>352</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>272</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>typeSelect</sender>
+   <signal>currentTextChanged(QString)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>exportFormatChanged(QString)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>397</x>
+     <y>46</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>290</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>myStationProfileCheckbox</sender>
+   <signal>stateChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>toggleStationProfile()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>85</x>
+     <y>300</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>302</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>myStationProfileComboBox</sender>
+   <signal>currentIndexChanged(int)</signal>
+   <receiver>ExportDialog</receiver>
+   <slot>onStationProfileChange()</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>316</x>
+     <y>301</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>232</x>
+     <y>302</y>
+    </hint>
+   </hints>
+  </connection>
+ </connections>
+ <slots>
+  <slot>toggleDateRange()</slot>
+  <slot>browse()</slot>
+  <slot>runExport()</slot>
+  <slot>toggleMyCallsign()</slot>
+  <slot>toggleMyGridsquare()</slot>
+  <slot>myCallsignChanged(QString)</slot>
+  <slot>exportFormatChanged(QString)</slot>
+  <slot>showColumnsSetting()</slot>
+  <slot>toggleQslSendVia()</slot>
+  <slot>exportTypeChanged(int)</slot>
+  <slot>exportedColumnsComboChanged(int)</slot>
+  <slot>toggleSentStatus()</slot>
+  <slot>toggleUserFilter()</slot>
+  <slot>toggleStationProfile()</slot>
+  <slot>onStationProfileChange()</slot>
+ </slots>
+</ui>

@@ -45,7 +45,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build pkg-config python3 dpkg-dev patchelf \
-            zlib1g-dev libgl1-mesa-dev libhamlib-dev libfftw3-dev qtbase5-dev qttools5-dev qttools5-dev-tools \
+            zlib1g-dev libsqlite3-dev libssl-dev libqt5charts5-dev libqt5svg5-dev qtkeychain-qt5-dev libgl1-mesa-dev libhamlib-dev libfftw3-dev qtbase5-dev qttools5-dev qttools5-dev-tools \
             qtdeclarative5-dev qtlocation5-dev qtpositioning5-dev qtmultimedia5-dev libqt5serialport5-dev \
             libqt5opengl5-dev qml-module-qtquick2 qml-module-qtquick-window2 \
             qml-module-qtlocation qml-module-qtpositioning libqt5multimedia5-plugins libqt5sql5-sqlite qtwayland5
@@ -100,7 +100,7 @@ jobs:
           dnf install -y git tar gzip gcc-c++ cmake ninja-build python3 pkgconf-pkg-config patchelf \
             zlib-devel hamlib-devel fftw-devel qt5-qtbase-devel qt5-qttools-devel qt5-qtmultimedia-devel \
             qt5-qtserialport-devel qt5-qtdeclarative-devel qt5-qtlocation-devel \
-            qt5-qtwayland openssl-libs mesa-libGL-devel rpm-build which findutils
+            qt5-qtwayland qt5-qtcharts-devel qt5-qtsvg-devel qtkeychain-qt5-devel sqlite-devel openssl-devel mesa-libGL-devel rpm-build which findutils
       - uses: actions/checkout@v4
       - name: Build application
         run: |
@@ -168,6 +168,7 @@ jobs:
             mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-fftw mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-qt5-base mingw-w64-ucrt-x86_64-qt5-tools
+            mingw-w64-ucrt-x86_64-qt5-charts mingw-w64-ucrt-x86_64-qt5-svg mingw-w64-ucrt-x86_64-sqlite3
             mingw-w64-ucrt-x86_64-qt5-multimedia mingw-w64-ucrt-x86_64-qt5-serialport
             mingw-w64-ucrt-x86_64-qt5-declarative mingw-w64-ucrt-x86_64-qt5-location
             mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-angleproject
@@ -235,7 +236,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
-        run: brew install cmake ninja pkg-config qt qtlocation hamlib fftw
+        run: brew install cmake ninja pkg-config qt qtlocation qtkeychain hamlib fftw sqlite openssl@3
       - name: Build application
         run: |
           bash scripts/ci_release_version_guard.sh

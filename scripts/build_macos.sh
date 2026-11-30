@@ -42,7 +42,7 @@ if [[ -z "$HAMLIB_PREFIX" || ! -d "$HAMLIB_PREFIX" ]]; then
 fi
 
 CMAKE_PREFIX_PATH_VALUE="$QT_PREFIX"
-for formula in qtlocation qtmultimedia qtserialport qtdeclarative; do
+for formula in qtlocation qtmultimedia qtserialport qtdeclarative qtcharts qtsvg qtkeychain sqlite openssl@3; do
     prefix="$(brew --prefix "$formula" 2>/dev/null || true)"
     if [[ -n "$prefix" && -d "$prefix" ]]; then
         CMAKE_PREFIX_PATH_VALUE="$CMAKE_PREFIX_PATH_VALUE;$prefix"

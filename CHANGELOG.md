@@ -2,7 +2,11 @@
 
 ## 0.6.6
 
-- Validate weak overlapping FT8 decodes against residual audio and check long callsigns in nonstandard CQ messages recovered by OSD. See the [R10 benchmark](README.md#benchmark-ft8-e-ft4-della-r10).
+- Use QLog’s native logbook, awards, QSL and online services in a separate process. Save QSOs in its SQLite database and refresh MadModem’s worked-before index in the background.
+
+- Let CW and RTTY operators edit the active Contest profile macros directly in Settings. Keep standard macros available in their own tab.
+
+- Validate weak overlapping FT8 decodes against residual audio and check long callsigns in nonstandard CQ messages recovered by OSD. See the [R10 benchmark](README.md#più-decodifiche-con-impulsi-e-doppler).
 - Speed up the FT8 Costas search with reusable real FFT plans and precomputed frequency interpolation.
 - Add FT8/FT4 display filters for continent, DXCC, CQ and ITU zones, WAP references and CQ traffic.
 - Recover weak FT8 CQs using recently decoded tracks from the same RX parity. Estimate the current timing, frequency and drift from Costas symbols and confirm the codeword from the current slot.

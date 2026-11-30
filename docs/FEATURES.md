@@ -11,7 +11,7 @@ below use the English interface; translations are available in the application.
 | Locator sources | Tools → Locator sources | Use received locators, CALL3.TXT, JTDX locator data and optional G7VRD lookup, with source indication. |
 | LoTW users | Tools → LoTW users | Download the ARRL users list; show LoTW markers and optionally filter FT results. |
 | FT call-again | Tools | Restart a stopped FT exchange when the selected DX is decoded again, up to three times. This is separate from Evil's CQ queue. |
-| Worked-before reset | Tools | Set a UTC cutoff for worked-before, country and square indicators. Existing ADIF QSOs remain in the logbook. |
+| Worked-before reset | Tools | Set a UTC cutoff for worked-before, country and square indicators. Existing QSOs stay in the QLog database. |
 | MSK144 ping duration | MSK144 decode list | The ms column shows duration in 20 ms steps. |
 | YA-NEC theme | Settings → Logbook / FT colours → Theme | Select the light theme contributed by IC8TEM. |
 | Split | Settings → Audio / PTT / CAT → Split operation | Rig/Fake It for FT8, FT4, MSK144 and Q65. Fake It uses CAT to keep TX audio between 1500 and 2000 Hz with 500 Hz dial steps. |

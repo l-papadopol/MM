@@ -21,6 +21,8 @@ esac''')
             content=b'fixture';info=tarfile.TarInfo(name);info.size=len(content);tar.addfile(info,io.BytesIO(content))
     payload=data.getvalue()
     script=(root/'packaging/linux-installer.sh.in').read_text().replace('@VERSION@','0.6.4').replace('@PACKAGE@','fixture.deb').replace('@SHA256@',hashlib.sha256(payload).hexdigest())
+    journal_dir=base/'dpkg-updates';journal_dir.mkdir()
+    script=script.replace('/var/lib/dpkg/updates',str(journal_dir))
     installer=base/'installer.run';installer.write_bytes(script.encode()+payload)
     env=dict(os.environ,PATH=str(mock)+':'+os.environ['PATH'],DISPLAY='',WAYLAND_DISPLAY='',FIXTURE_LOG=str(log))
     for state in ('interrupted','failed','journal','clean'):

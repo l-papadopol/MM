@@ -190,6 +190,9 @@ def harvest_keys() -> OrderedDict[str, str]:
     # Visible strings from Qt Designer forms.  These are translated through
     # MainWindow::translateObjectTree() using text.<normalized-source> keys.
     for ui in sorted(ROOT.rglob("*.ui")):
+        # QLog owns its Qt translation catalog and runs in another process.
+        if "qlog_native" in ui.relative_to(ROOT).parts:
+            continue
         try:
             tree = ET.parse(ui)
         except ET.ParseError:
@@ -200,6 +203,10 @@ def harvest_keys() -> OrderedDict[str, str]:
                 continue
             out.setdefault("text." + norm_key(source), source)
             out.setdefault("placeholder." + norm_key(source), source)
+
+    # The logbook's table-driven selectors pass their labels to L() at runtime.
+    for key, values in LOGBOOK_UI_TRANSLATIONS.items():
+        out.setdefault(key, values[0])
 
     return out
 
@@ -2265,6 +2272,75 @@ from session_diagnostics_i18n import SOURCES as SESSION_DIAGNOSTICS_SOURCES
 for _source, _translations in SESSION_DIAGNOSTICS_SOURCES.items():
     for _lang, _value in _translations.items():
         KEY_EXACT.setdefault(_lang, {})["text." + norm_key(_source)] = _value
+
+
+for _lang, _values in {
+    "it": ("Macro del contest", "Macro standard"),
+    "fr": ("Macros de concours", "Macros standard"),
+    "de": ("Wettbewerbsmakros", "Standardmakros"),
+    "no": ("Konkurransemakroer", "Standardmakroer"),
+    "cs": ("Závodní makra", "Standardní makra"),
+}.items():
+    KEY_EXACT.setdefault(_lang, {}).update(zip(("text.contest_macros", "text.standard_macros"), _values))
+
+
+LOGBOOK_UI_TRANSLATIONS = {
+    'text.all_dates': ('All dates', 'Tutte le date', 'Toutes les dates', 'Alle Datumsangaben', 'Alle datoer', 'Všechna data'),
+    'text.today_utc': ('Today (UTC)', 'Oggi (UTC)', 'Aujourd’hui (UTC)', 'Heute (UTC)', 'I dag (UTC)', 'Dnes (UTC)'),
+    'text.yesterday_utc': ('Yesterday (UTC)', 'Ieri (UTC)', 'Hier (UTC)', 'Gestern (UTC)', 'I går (UTC)', 'Včera (UTC)'),
+    'text.last_7_days': ('Last 7 days', 'Ultimi 7 giorni', '7 derniers jours', 'Letzte 7 Tage', 'Siste 7 dager', 'Posledních 7 dní'),
+    'text.custom_utc_interval': ('Custom UTC interval', 'Intervallo UTC', 'Période UTC personnalisée', 'Benutzerdefinierter UTC-Zeitraum', 'Eget UTC-intervall', 'Vlastní interval UTC'),
+    'text.new_qso': ('New QSO', 'Nuovo QSO', 'Nouveau QSO', 'Neues QSO', 'Nytt QSO', 'Nové QSO'),
+    'text.edit_qso': ('Edit QSO', 'Modifica QSO', 'Modifier le QSO', 'QSO bearbeiten', 'Rediger QSO', 'Upravit QSO'),
+    'text.export_scope': ('Export scope', 'Ambito esportazione', 'Périmètre d’export', 'Exportumfang', 'Eksportomfang', 'Rozsah exportu'),
+    'text.filtered_qsos': ('Filtered QSOs', 'QSO filtrati', 'QSO filtrés', 'Gefilterte QSOs', 'Filtrerte QSO-er', 'Filtrovaná QSO'),
+    'text.full_logbook': ('Full logbook', 'Registro completo', 'Journal complet', 'Gesamtes Logbuch', 'Hele loggboken', 'Celý deník'),
+    'text.choose_the_qsos_for_adif_csv_copy_print_and_pdf': ('Choose the QSOs for ADIF, CSV, copy, print and PDF.', 'Scegli i QSO per ADIF, CSV, copia, stampa e PDF.', 'Choisir les QSO pour ADIF, CSV, la copie, l’impression et le PDF.', 'QSOs für ADIF, CSV, Kopie, Druck und PDF auswählen.', 'Velg QSO-er for ADIF, CSV, kopiering, utskrift og PDF.', 'Vyberte QSO pro ADIF, CSV, kopii, tisk a PDF.'),
+    'text.cabrillo_contest': ('Cabrillo contest...', 'Cabrillo contest…', 'Cabrillo concours…', 'Cabrillo-Wettbewerb…', 'Cabrillo-konkurranse…', 'Cabrillo závod…'),
+    'text.choose_a_contest_edition_from_the_full_logbook': ('Choose a contest edition from the full logbook.', 'Scegli un’edizione dall’intero registro.', 'Choisir une édition dans le journal complet.', 'Eine Ausgabe aus dem gesamten Logbuch wählen.', 'Velg en utgave fra hele loggboken.', 'Vyberte ročník z celého deníku.'),
+    'text.view': ('View', 'Vista', 'Affichage', 'Ansicht', 'Visning', 'Zobrazení'),
+    'text.reload_adif': ('Reload ADIF', 'Rileggi ADIF', 'Recharger l’ADIF', 'ADIF neu laden', 'Last inn ADIF på nytt', 'Znovu načíst ADIF'),
+    'text.reload_the_active_adif_file_from_disk': ('Reload the active ADIF file from disk.', 'Rileggi dal disco il file ADIF attivo.', 'Recharger le fichier ADIF actif depuis le disque.', 'Aktive ADIF-Datei vom Datenträger neu laden.', 'Last inn den aktive ADIF-filen fra disk.', 'Znovu načte aktivní soubor ADIF z disku.'),
+    'text.search_logbook': ('Search logbook', 'Cerca nel registro', 'Rechercher dans le journal', 'Logbuch durchsuchen', 'Søk i loggboken', 'Hledat v deníku'),
+    'text.all_fields': ('All fields', 'Tutti i campi', 'Tous les champs', 'Alle Felder', 'Alle felt', 'Všechna pole'),
+    'text.search_field': ('Search field', 'Campo di ricerca', 'Champ de recherche', 'Suchfeld', 'Søkefelt', 'Pole hledání'),
+    'text.search_bands': ('Search bands', 'Cerca banda', 'Rechercher une bande', 'Band suchen', 'Søk etter bånd', 'Hledat pásmo'),
+    'text.search_modes': ('Search modes', 'Cerca modo', 'Rechercher un mode', 'Betriebsart suchen', 'Søk etter modus', 'Hledat mód'),
+    'text.all_dxcc': ('All DXCC', 'Tutti i DXCC', 'Toutes les entités DXCC', 'Alle DXCC', 'Alle DXCC', 'Všechny DXCC'),
+    'text.search_dxcc': ('Search DXCC', 'Cerca DXCC', 'Rechercher une entité DXCC', 'DXCC suchen', 'Søk etter DXCC', 'Hledat DXCC'),
+    'text.this_week_utc': ('This week (UTC)', 'Questa settimana (UTC)', 'Cette semaine (UTC)', 'Diese Woche (UTC)', 'Denne uken (UTC)', 'Tento týden (UTC)'),
+    'text.this_month_utc': ('This month (UTC)', 'Questo mese (UTC)', 'Ce mois (UTC)', 'Dieser Monat (UTC)', 'Denne måneden (UTC)', 'Tento měsíc (UTC)'),
+    'text.this_year_utc': ('This year (UTC)', 'Quest’anno (UTC)', 'Cette année (UTC)', 'Dieses Jahr (UTC)', 'Dette året (UTC)', 'Tento rok (UTC)'),
+    'text.the_logbook_is_empty': ('The logbook is empty.', 'Il registro è vuoto.', 'Le journal est vide.', 'Das Logbuch ist leer.', 'Loggboken er tom.', 'Deník je prázdný.'),
+    'text.1_of_2_qsos_3_selected': ('%1 of %2 QSOs · %3 selected', '%1 QSO su %2 · %3 selezionati', '%1 QSO sur %2 · %3 sélectionnés', '%1 von %2 QSOs · %3 ausgewählt', '%1 av %2 QSO-er · %3 valgt', '%1 z %2 QSO · %3 vybráno'),
+    'text.freq_mhz': ('Freq (MHz)', 'Freq. (MHz)', 'Fréq. (MHz)', 'Freq. (MHz)', 'Frekv. (MHz)', 'Frekv. (MHz)'),
+    'text.frequency_mhz': ('Frequency (MHz)', 'Frequenza (MHz)', 'Fréquence (MHz)', 'Frequenz (MHz)', 'Frekvens (MHz)', 'Frekvence (MHz)'),
+    'text.date_and_time_utc': ('Date and time (UTC)', 'Data e ora (UTC)', 'Date et heure (UTC)', 'Datum und Uhrzeit (UTC)', 'Dato og klokkeslett (UTC)', 'Datum a čas (UTC)'),
+    'text.contest_id': ('Contest ID', 'ID contest', 'ID du concours', 'Wettbewerbs-ID', 'Konkurranse-ID', 'ID závodu'),
+    'text.exchange_sent': ('Exchange sent', 'Scambio inviato', 'Échange envoyé', 'Gesendeter Austausch', 'Sendt utveksling', 'Odeslaný kód'),
+    'text.exchange_received': ('Exchange received', 'Scambio ricevuto', 'Échange reçu', 'Empfangener Austausch', 'Mottatt utveksling', 'Přijatý kód'),
+    'text.adif_fields': ('ADIF fields', 'Campi ADIF', 'Champs ADIF', 'ADIF-Felder', 'ADIF-felt', 'Pole ADIF'),
+    'text.field': ('Field', 'Campo', 'Champ', 'Feld', 'Felt', 'Pole'),
+    'text.value': ('Value', 'Valore', 'Valeur', 'Wert', 'Verdi', 'Hodnota'),
+    'text.save': ('Save', 'Salva', 'Enregistrer', 'Speichern', 'Lagre', 'Uložit'),
+    'text.save_qso': ('Save QSO', 'Salva QSO', 'Enregistrer le QSO', 'QSO speichern', 'Lagre QSO', 'Uložit QSO'),
+    'text.enter_a_callsign_using_letters_digits_or': ('Enter a callsign using letters, digits or /.', 'Inserisci un nominativo con lettere, cifre o /.', 'Saisir un indicatif avec des lettres, des chiffres ou /.', 'Rufzeichen mit Buchstaben, Ziffern oder / eingeben.', 'Oppgi et kallesignal med bokstaver, sifre eller /.', 'Zadejte značku s písmeny, číslicemi nebo /.'),
+    'text.enter_a_positive_frequency_in_mhz': ('Enter a positive frequency in MHz.', 'Inserisci una frequenza positiva in MHz.', 'Saisir une fréquence positive en MHz.', 'Eine positive Frequenz in MHz eingeben.', 'Oppgi en positiv frekvens i MHz.', 'Zadejte kladnou frekvenci v MHz.'),
+    'text.qso_with_1_saved': ('QSO with %1 saved.', 'QSO con %1 salvato.', 'QSO avec %1 enregistré.', 'QSO mit %1 gespeichert.', 'QSO med %1 er lagret.', 'QSO s %1 uloženo.'),
+    'text.adif_reloaded_1_qsos': ('ADIF reloaded (%1 QSOs).', 'ADIF riletto (%1 QSO).', 'ADIF rechargé (%1 QSO).', 'ADIF neu geladen (%1 QSOs).', 'ADIF lastet inn på nytt (%1 QSO-er).', 'ADIF znovu načten (%1 QSO).'),
+    'text.copied_1_qsos': ('Copied %1 QSOs.', '%1 QSO copiati.', '%1 QSO copiés.', '%1 QSOs kopiert.', '%1 QSO-er kopiert.', '%1 QSO zkopírováno.'),
+    'text.imported_qsos_1_identical_records_skipped_2': ('Imported QSOs: %1. Identical records skipped: %2.', 'QSO importati: %1. Record identici saltati: %2.', 'QSO importés : %1. Enregistrements identiques ignorés : %2.', 'Importierte QSOs: %1. Identische Einträge übersprungen: %2.', 'Importerte QSO-er: %1. Identiske poster hoppet over: %2.', 'Importovaná QSO: %1. Přeskočené shodné záznamy: %2.'),
+    'text.choose_a_destination_other_than_the_active_logbook': ('Choose a destination other than the active logbook.', 'Scegli una destinazione diversa dal file del registro attivo.', 'Choisir une destination différente du journal actif.', 'Ein anderes Ziel als das aktive Logbuch wählen.', 'Velg et annet mål enn den aktive loggboken.', 'Vyberte jiné cílové umístění než aktivní deník.'),
+    'text.this_adif_file_is_already_the_active_logbook': ('This ADIF file is already the active logbook.', 'Questo file ADIF è già il registro attivo.', 'Ce fichier ADIF est déjà le journal actif.', 'Diese ADIF-Datei ist bereits das aktive Logbuch.', 'Denne ADIF-filen er allerede aktiv loggbok.', 'Tento soubor ADIF je již aktivní deník.'),
+    'text.choose_the_active_adif_file_for_new_qsos_to_merge_a_second_logbook_use_import_adif': ('Choose the active ADIF file for new QSOs. To merge a second logbook, use Import ADIF.', 'Scegli il file ADIF attivo per i nuovi QSO. Per unire un secondo registro, usa Importa ADIF.', 'Choisir le fichier ADIF actif pour les nouveaux QSO. Pour fusionner un second journal, utiliser Importer ADIF.', 'Aktive ADIF-Datei für neue QSOs wählen. Ein weiteres Logbuch mit ADIF importieren zusammenführen.', 'Velg aktiv ADIF-fil for nye QSO-er. Bruk Importer ADIF for å slå sammen en annen loggbok.', 'Vyberte aktivní soubor ADIF pro nová QSO. Druhý deník připojíte pomocí Importovat ADIF.'),
+}
+
+for _key, _values in LOGBOOK_UI_TRANSLATIONS.items():
+    for _lang, _value in zip(LANGS, _values):
+        KEY_EXACT.setdefault(_lang, {})[_key] = _value
+
+
+KEY_EXACT["fr"]["text.all"] = "Tous"
 
 def main() -> int:
     canonical = harvest_keys()

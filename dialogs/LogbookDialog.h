@@ -11,6 +11,7 @@
 class QCheckBox;
 class QDateTimeEdit;
 class QComboBox;
+class QLogSmartSearchBox;
 class QTimer;
 class QAction;
 class QLabel;
@@ -19,8 +20,6 @@ class QPushButton;
 class QMenu;
 class QStatusBar;
 class QTableWidget;
-class QToolBar;
-class QResizeEvent;
 class QProgressDialog;
 class AppSettings;
 class AsyncLogbook;
@@ -35,14 +34,17 @@ class LogbookDialog : public QDialog
 
 public:
     explicit LogbookDialog(AdifLogbook *logbook, AppSettings *settings = nullptr, QWidget *parent = nullptr);
-    void setStore(AsyncLogbook *store) { m_store = store; }
+    void setStore(AsyncLogbook *store);
     void setTextTranslator(std::function<QString(const QString &)> translator);
+    void refreshFromStore();
+    void focusSearch();
 
 protected:
-    void resizeEvent(QResizeEvent *event) override;
+    void done(int result) override;
 
 signals:
     void logbookChanged();
+    void qsoAdded(const LogbookEntry &entry);
 
 private slots:
     void refreshTable();
@@ -63,6 +65,7 @@ private slots:
     void savePdfLogbook();
     void saveStatisticsPdf();
     void configureVisibleFields();
+    void reloadLogbook();
 
 private:
     AsyncLogbook *m_store = nullptr;
@@ -85,7 +88,13 @@ private:
     bool fieldHiddenByDefault(const QString &field) const;
     QString csvEscape(const QString &value) const;
     void updateStatusBar();
-    void setActionTexts();
+    void rebuildTable(bool preserveSelection);
+    void refreshFacets();
+    void retranslateFilters();
+    void scheduleUtcRefresh();
+    void flushSearch();
+    void editQso(bool create);
+    bool allowOutputPath(const QString &path);
     QVector<LogbookEntry> chooseOutputRecords(const QString &dialogTitle,
                                               QString *scopeLabel,
                                               QString *defaultBaseName);
@@ -107,32 +116,39 @@ private:
                              const QString &scopeLabel,
                              const QString &defaultBaseName);
 
-    QVector<LogbookEntry> outputRecords() const;
+    QVector<LogbookEntry> outputRecords();
     void updateOutputScope();
     QComboBox *m_outputScope = nullptr;
     QComboBox *m_period = nullptr;
-    QComboBox *m_bandCombo = nullptr;
-    QComboBox *m_modeCombo = nullptr;
+    QComboBox *m_searchField = nullptr;
+    QLogSmartSearchBox *m_bandCombo = nullptr;
+    QLogSmartSearchBox *m_modeCombo = nullptr;
+    QLogSmartSearchBox *m_countryFilter = nullptr;
     QAction *m_actExport = nullptr;
     QTimer *m_searchDelay = nullptr;
-    bool m_hadSelection = false;
+    QTimer *m_utcDayTimer = nullptr;
+    bool m_refreshScheduled = false;
+    QString m_displayedFile;
+    QAction *m_actNewQso = nullptr;
+    QAction *m_actEditQso = nullptr;
+    QAction *m_actCsv = nullptr;
+    QAction *m_actScopeCopyCsv = nullptr;
+    QAction *m_actScopeCopyAdif = nullptr;
     AdifLogbook *m_logbook = nullptr;
     AppSettings *m_settings = nullptr;
     QLineEdit *m_quickSearchEdit = nullptr;
     QLineEdit *m_callEdit = nullptr;
     QLineEdit *m_rstSentEdit = nullptr;
     QLineEdit *m_rstReceivedEdit = nullptr;
-    QLineEdit *m_bandEdit = nullptr;
-    QLineEdit *m_modeEdit = nullptr;
     QLineEdit *m_gridEdit = nullptr;
     QCheckBox *m_fromEnabled = nullptr;
     QDateTimeEdit *m_fromDateEdit = nullptr;
     QCheckBox *m_toEnabled = nullptr;
     QDateTimeEdit *m_toDateEdit = nullptr;
     QLabel *m_summaryLabel = nullptr;
+    QLabel *m_fileLabel = nullptr;
     QLabel *m_filterError = nullptr;
     QTableWidget *m_table = nullptr;
-    QToolBar *m_toolbar = nullptr;
     QStatusBar *m_statusBar = nullptr;
     QAction *m_actImport = nullptr;
     QAction *m_actExportAll = nullptr;

@@ -1541,6 +1541,21 @@ for _lang, _body in QRZ_ACCOUNT_HELP.items():
     if _count != 1:
         raise RuntimeError(f'QRZ paragraph changed: {_lang}')
     PAGES[_lang]['logbook_map.html'] = (_title, _updated)
+LOGBOOK_WORKFLOW_HELP = {
+    'it': '<h2>Consultare e correggere i QSO</h2>\n<p>Apri il registro con Ctrl+L o con Apri logbook nel pannello FT. Il registro può restare aperto mentre usi MadModem. Premi Ctrl+F per cercare e F2 o doppio clic su una riga per modificare il QSO. Usa Nuovo QSO per inserire un collegamento manualmente. In Vista puoi scegliere le colonne o rileggere il file ADIF. Il menu contestuale consente di copiare, esportare o eliminare le righe selezionate.</p>\n<h2>Importare ed esportare</h2>\n<p>Importa ADIF aggiunge i QSO di un altro registro e conta i record identici saltati. Accanto a Esporta scegli QSO filtrati, QSO selezionati o Registro completo. Il menu contiene ADIF, CSV, copia, stampa e PDF. Per Cabrillo contest scegli l’edizione per nome e date, controlla l’anteprima ed escludi le righe indesiderate o con dati mancanti.</p>',
+    'en': '<h2>Review and export QSOs</h2><p>Open the logbook with Ctrl+L or the FT panel button. It can stay open while you operate. Use Ctrl+F for search and F2 or double-click to edit a QSO. New QSO opens a manual entry form. Use View to choose columns or reload the active ADIF. Right-click the table to copy, export or delete selected QSOs. Import ADIF merges records and reports identical records skipped. Choose the output scope next to Export for ADIF, CSV, copy, print and reports. Cabrillo has its own contest-edition selection and preview.</p>',
+    'fr': '<h2>Consulter et exporter les QSO</h2><p>Ouvrez le journal avec Ctrl+L ou depuis le panneau FT et gardez-le ouvert pendant le trafic. Utilisez Ctrl+F pour rechercher, puis F2 ou un double clic pour modifier un QSO. Nouveau QSO ouvre la saisie manuelle. Dans Affichage, choisissez les colonnes ou rechargez l’ADIF actif. Importer ADIF ajoute les QSO et signale les doublons identiques ignorés. À côté d’Exporter, choisissez les QSO filtrés, les QSO sélectionnés ou le journal complet. Cabrillo permet de choisir une édition et de vérifier les QSO dans l’aperçu.</p>',
+    'de': '<h2>QSOs ansehen und exportieren</h2><p>Öffnen Sie das Logbuch mit Strg+L oder im FT-Feld und lassen Sie es beim Funkbetrieb geöffnet. Strg+F startet die Suche, F2 oder ein Doppelklick öffnet den QSO-Editor. Neues QSO startet die manuelle Erfassung. Unter Ansicht können Sie die Spalten wählen oder die aktive ADIF-Datei neu laden. ADIF importieren fügt QSOs hinzu und meldet übersprungene identische Einträge. Neben Export wählen Sie gefilterte QSOs, die Auswahl oder das gesamte Logbuch. Cabrillo öffnet die Auswahl der Contest-Ausgabe und eine Vorschau.</p>',
+    'no': '<h2>Gjennomgå og eksporter QSO-er</h2><p>Åpne loggboken med Ctrl+L eller fra FT-panelet og behold den åpen under bruk. Bruk Ctrl+F for å søke og F2 eller dobbeltklikk for å redigere en QSO. Nytt QSO åpner manuell registrering. Under Visning velger du kolonner eller laster aktiv ADIF på nytt. Importer ADIF legger til QSO-er og viser hvor mange identiske poster som ble hoppet over. Ved siden av Eksporter velger du filtrerte QSO-er, valgte QSO-er eller hele loggboken. Cabrillo har eget valg av konkurranseutgave og forhåndsvisning.</p>',
+    'cs': '<h2>Prohlížení a export QSO</h2><p>Deník otevřete z panelu FT nebo zkratkou Ctrl+L a při provozu jej můžete nechat otevřený. Ctrl+F vyhledává, F2 nebo dvojklik otevře úpravu QSO. Nové QSO umožňuje ruční zápis. V nabídce Zobrazení zvolíte sloupce nebo znovu načtete aktivní ADIF. Import ADIF přidá QSO a uvede počet přeskočených shodných záznamů. U tlačítka Export vyberte filtrovaná QSO, vybraná QSO nebo celý deník. Cabrillo nabízí výběr ročníku závodu a náhled.</p>',
+}
+
+for _lang, _section in LOGBOOK_WORKFLOW_HELP.items():
+    _title, _body = PAGES[_lang]['logbook_map.html']
+    _start = _body.index('<h2>')
+    _end = _body.index('</p>', _start) + len('</p>')
+    PAGES[_lang]['logbook_map.html'] = (_title, _body[:_start] + _section + _body[_end:])
+
 for _lang, _body in FT_DRIFT_HELP.items():
     _title, _original = PAGES[_lang]['ft8_ft4.html']
     PAGES[_lang]['ft8_ft4.html'] = (_title, _original + '\n<p>' + _body + '</p>')

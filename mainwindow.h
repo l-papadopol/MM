@@ -1702,8 +1702,9 @@ private:
     Ui::MainWindow *ui = nullptr;
 
     AppSettings m_settings;
-    AdifLogbook m_logbook;
+    AdifLogbook m_logbook{QString()};
     class AsyncLogbook *m_logbookStore = nullptr;
+    class LogbookDialog *m_logbookDialog = nullptr;
     QSet<QsoFormWidgets *> m_pendingLogForms;
     QSet<QString> m_pendingFtLogKeys;
     bool m_closeAwaitingLogbook = false;

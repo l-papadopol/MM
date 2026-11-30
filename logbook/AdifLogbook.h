@@ -78,13 +78,18 @@ public:
 
     QString fileName() const;
     void setFileName(const QString &fileName);
+    bool isCurrentFile(const QString &path) const;
 
     bool load(QString *errorMessage = nullptr);
     bool save(QString *errorMessage = nullptr) const;
 
     bool append(const LogbookEntry &entry, QString *errorMessage = nullptr);
+    void cacheCommittedEntry(const LogbookEntry &entry);
+    void replaceCache(QVector<LogbookEntry> entries);
     int removeEntries(const QVector<LogbookEntry> &entries, QString *errorMessage = nullptr);
-    bool importAdif(const QString &fileName, int *importedCount = nullptr, QString *errorMessage = nullptr);
+    bool updateEntry(const LogbookEntry &original, const LogbookEntry &replacement, QString *errorMessage = nullptr);
+    bool importAdif(const QString &fileName, int *importedCount = nullptr, QString *errorMessage = nullptr,
+                    int *duplicateCount = nullptr);
     bool exportAdif(const QString &fileName, QString *errorMessage = nullptr) const;
     bool exportRecordsAdif(const QString &fileName,
                            const QVector<LogbookEntry> &records,

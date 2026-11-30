@@ -13,6 +13,8 @@
 #include "../utils/UiScale.h"
 #include "../utils/RuntimeI18n.h"
 #include "../settings/AppSettings.h"
+#include "../third_party/qlog_gpl/QLogSmartSearchBox.h"
+#include "../third_party/qlog_gpl/QSOFilterDateRange.h"
 
 #include <QAbstractItemView>
 #include <QTextStream>
@@ -36,11 +38,15 @@
 #include <QSignalBlocker>
 #include <QDateTime>
 #include <QDateTimeEdit>
+#include <QLocale>
+#include <QShortcut>
+#include <QUuid>
 #include <QFileDialog>
 #include <QEventLoop>
 #include <QFileInfo>
 #include <QGridLayout>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -50,11 +56,11 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QResizeEvent>
+#include <QSettings>
 #include <QSet>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTableWidgetItem>
-#include <QToolBar>
 #include <QToolButton>
 #include <QStyle>
 #include <QTextDocument>
@@ -64,11 +70,46 @@
 
 #include <utility>
 #include <algorithm>
+#include <cmath>
 
 #include <QPrintDialog>
 #include <QPrinter>
 #include <QProgressDialog>
 #include <QRegularExpression>
+
+namespace {
+
+QString logbookCountry(const LogbookEntry &entry)
+{
+    if (!entry.country.trimmed().isEmpty()) return entry.country.trimmed();
+    const QString ctyName = entry.adifFields.value(QStringLiteral("CTY_NAME")).trimmed();
+    if (!ctyName.isEmpty()) return ctyName;
+    const QString dxcc = entry.adifFields.value(QStringLiteral("DXCC")).trimmed();
+    return dxcc.isEmpty() ? QString() : QStringLiteral("DXCC ") + dxcc;
+}
+
+class NumericLogbookCell : public QTableWidgetItem
+{
+public:
+    explicit NumericLogbookCell(const QString &text) : QTableWidgetItem(text)
+    {
+        bool ok = false;
+        const double number = text.toDouble(&ok);
+        if (ok && std::isfinite(number)) setData(Qt::UserRole + 1, number);
+        setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    }
+
+    bool operator<(const QTableWidgetItem &other) const override
+    {
+        const auto number = data(Qt::UserRole + 1);
+        const auto right = other.data(Qt::UserRole + 1);
+        if (number.isValid() && right.isValid()) return number.toDouble() < right.toDouble();
+        if (number.isValid() != right.isValid()) return number.isValid();
+        return QTableWidgetItem::operator<(other);
+    }
+};
+
+} // namespace
 
 LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidget *parent)
     : QDialog(parent),
@@ -84,11 +125,13 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     mainLayout->setSpacing(8);
 
 
-    m_actImport = new QAction(style()->standardIcon(QStyle::SP_DirOpenIcon), L("Import"), this);
+    m_actImport = new QAction(L("Import ADIF..."), this);
+    m_actImport->setEnabled(false);
     m_actExportAll = new QAction(style()->standardIcon(QStyle::SP_DialogSaveButton), L("Export all"), this);
     m_actExportResult = new QAction(style()->standardIcon(QStyle::SP_FileDialogListView), L("Export result"), this);
     m_actExportSelectedAdif = new QAction(style()->standardIcon(QStyle::SP_DialogSaveButton), L("Save ADIF"), this);
-    QAction *actCabrillo = new QAction(style()->standardIcon(QStyle::SP_DialogSaveButton), L("Export Cabrillo..."), this);
+    QAction *actCabrillo = new QAction(L("Cabrillo contest..."), this);
+    actCabrillo->setToolTip(L("Choose a contest edition from the full logbook."));
     connect(actCabrillo, &QAction::triggered, this, &LogbookDialog::exportCabrilloWizard);
     m_actExportSelectedCsv = new QAction(style()->standardIcon(QStyle::SP_DriveFDIcon), L("Save CSV"), this);
     m_actCopyCsv = new QAction(style()->standardIcon(QStyle::SP_FileIcon), L("Copy CSV"), this);
@@ -97,10 +140,11 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     m_actPrint = new QAction(style()->standardIcon(QStyle::SP_FileDialogDetailedView), L("Print"), this);
     m_actPdf = new QAction(style()->standardIcon(QStyle::SP_FileDialogContentsView), L("PDF"), this);
     m_actStatsPdf = new QAction(style()->standardIcon(QStyle::SP_FileDialogDetailedView), L("Stats PDF"), this);
-    m_actRefresh = new QAction(style()->standardIcon(QStyle::SP_BrowserReload), L("Refresh"), this);
+    m_actRefresh = new QAction(style()->standardIcon(QStyle::SP_BrowserReload), L("Reload ADIF"), this);
+    m_actRefresh->setEnabled(false);
     m_actClearSearch = new QAction(style()->standardIcon(QStyle::SP_DialogResetButton), L("Clear"), this);
     m_actSelectAll = new QAction(L("Select all rows"), this);
-    m_actSelectAll->setShortcut(QKeySequence::SelectAll);
+
     m_actColumns = new QAction(style()->standardIcon(QStyle::SP_FileDialogDetailedView), L("Columns"), this);
 
     auto describeAction = [this](QAction *action, const QString &tooltip, const QString &statusTip) {
@@ -119,72 +163,113 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     describeAction(m_actPrint, QStringLiteral("Print the visible logbook table."), QStringLiteral("Print logbook."));
     describeAction(m_actPdf, QStringLiteral("Save the visible logbook table as PDF."), QStringLiteral("Save logbook PDF."));
     describeAction(m_actStatsPdf, QStringLiteral("Create a PDF report with logbook statistics."), QStringLiteral("Save statistics PDF."));
-    describeAction(m_actRefresh, QStringLiteral("Reload the logbook table from the ADIF backend."), QStringLiteral("Refresh logbook."));
+    describeAction(m_actRefresh, QStringLiteral("Reload the active ADIF file from disk."), QStringLiteral("Reload ADIF"));
     describeAction(m_actClearSearch, QStringLiteral("Clear all search fields and show the full logbook."), QStringLiteral("Clear logbook search."));
     describeAction(m_actColumns, QStringLiteral("Choose which ADIF fields are visible and printed."), QStringLiteral("Configure visible columns."));
 
-    // One output scope drives exports and reports; no second scope dialog.
-    m_toolbar = new QToolBar(this);
-    m_toolbar->setObjectName("logbookActions");
-    m_toolbar->setMovable(false);
-    m_toolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    m_toolbar->setIconSize(QSize(18,18));
-    m_outputScope = new QComboBox(this);
-    m_outputScope->setObjectName("logbookOutputScope");
-    m_outputScope->addItems({L("Visible QSOs"),L("Selected QSOs"),L("Full logbook")});
-    m_outputScope->setToolTip(L("This choice applies to ADIF, CSV, copy, print and PDF."));
-    m_toolbar->addWidget(m_outputScope);
-    m_actExport = m_toolbar->addAction(style()->standardIcon(QStyle::SP_DialogSaveButton), L("Export ADIF..."));
-    m_actExport->setObjectName("logbookExportAdif");
-    connect(m_actExport,&QAction::triggered,this,[this]{
-        exportRecords(outputRecords(),"Export ADIF", "MadModem_QSOs.adi", "QSOs");
+    auto *toolbar = new QWidget(this);
+    toolbar->setObjectName(QStringLiteral("logbookActions"));
+    auto *tools = new QHBoxLayout(toolbar);
+    tools->setContentsMargins(0, 0, 0, 0);
+    tools->setSpacing(5);
+    const auto addTool = [toolbar, tools](QAction *action, const char *name) {
+        auto *button = new QToolButton(toolbar);
+        button->setObjectName(QLatin1String(name));
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        button->setDefaultAction(action);
+        tools->addWidget(button);
+    };
+    m_actNewQso = new QAction(L("New QSO"), this);
+    m_actNewQso->setObjectName(QStringLiteral("logbookNewQso"));
+    m_actEditQso = new QAction(L("Edit QSO"), this);
+    m_actEditQso->setObjectName(QStringLiteral("logbookEditQso"));
+    connect(m_actNewQso, &QAction::triggered, this, [this] { editQso(true); });
+    connect(m_actEditQso, &QAction::triggered, this, [this] { editQso(false); });
+    addTool(m_actNewQso, "logbookNewButton");
+    addTool(m_actEditQso, "logbookEditButton");
+    tools->addStretch(1);
+    addTool(m_actImport, "logbookImportButton");
+
+    m_outputScope = new QComboBox(toolbar);
+    m_outputScope->setObjectName(QStringLiteral("logbookOutputScope"));
+    m_outputScope->setAccessibleName(L("Export scope"));
+    m_outputScope->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_outputScope->setMinimumContentsLength(12);
+    m_outputScope->addItems({L("Filtered QSOs"), L("Selected QSOs"), L("Full logbook")});
+    m_outputScope->setToolTip(L("Choose the QSOs for ADIF, CSV, copy, print and PDF."));
+    tools->addWidget(m_outputScope);
+
+    m_actExport = new QAction(L("Export ADIF..."), this);
+    m_actExport->setObjectName(QStringLiteral("logbookExportAdif"));
+    connect(m_actExport, &QAction::triggered, this, [this] {
+        exportRecords(outputRecords(), "Export ADIF", "MadModem_QSOs.adi", "QSOs");
     });
-    m_toolbar->addAction(actCabrillo);
-    auto* more = new QToolButton(this);
-    more->setText(L("More")); more->setPopupMode(QToolButton::InstantPopup);
-    auto* menu = new QMenu(more);
-    menu->addAction(m_actImport);
-    auto* csv=menu->addAction(L("Export CSV..."));
-    connect(csv,&QAction::triggered,this,[this]{exportRecordsCsv(outputRecords(),"Export CSV","MadModem_QSOs.csv","QSOs");});
-    auto* copyCsv=menu->addAction(L("Copy CSV"));
-    connect(copyCsv,&QAction::triggered,this,[this]{QApplication::clipboard()->setText(csvForRecords(outputRecords()));});
-    auto* copyAdif=menu->addAction(L("Copy ADIF"));
-    connect(copyAdif,&QAction::triggered,this,[this]{
-        if(m_logbook) QApplication::clipboard()->setText(AdifLogbook::recordsToAdif(outputRecords()));
+    auto *exportButton = new QToolButton(toolbar);
+    exportButton->setObjectName(QStringLiteral("logbookExportMenu"));
+    exportButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    exportButton->setText(L("Export"));
+    exportButton->setPopupMode(QToolButton::InstantPopup);
+    auto *exportMenu = new QMenu(exportButton);
+    exportMenu->addAction(m_actExport);
+    m_actCsv = exportMenu->addAction(L("Export CSV..."));
+    connect(m_actCsv, &QAction::triggered, this, [this] {
+        exportRecordsCsv(outputRecords(), "Export CSV", "MadModem_QSOs.csv", "QSOs");
     });
-    menu->addSeparator(); menu->addAction(m_actPrint); menu->addAction(m_actPdf); menu->addAction(m_actStatsPdf);
-    menu->addSeparator(); menu->addAction(m_actColumns); menu->addAction(m_actRefresh);
-    menu->addSeparator(); menu->addAction(m_actDelete);
-    more->setMenu(menu); m_toolbar->addWidget(more);
-    mainLayout->addWidget(m_toolbar);
-    connect(m_outputScope,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this]{updateOutputScope();});
+    m_actScopeCopyAdif = exportMenu->addAction(L("Copy ADIF"));
+    m_actScopeCopyCsv = exportMenu->addAction(L("Copy CSV"));
+    connect(m_actScopeCopyAdif, &QAction::triggered, this, [this] {
+        const auto records = outputRecords();
+        if (records.isEmpty()) return;
+        QApplication::clipboard()->setText(AdifLogbook::recordsToAdif(records));
+        m_statusBar->showMessage(L("Copied %1 QSOs.").arg(records.size()), 4000);
+    });
+    connect(m_actScopeCopyCsv, &QAction::triggered, this, [this] {
+        const auto records = outputRecords();
+        if (records.isEmpty()) return;
+        QApplication::clipboard()->setText(csvForRecords(records));
+        m_statusBar->showMessage(L("Copied %1 QSOs.").arg(records.size()), 4000);
+    });
+    exportMenu->addSeparator();
+    exportMenu->addAction(m_actPdf);
+    exportMenu->addAction(m_actStatsPdf);
+    exportMenu->addAction(m_actPrint);
+    exportMenu->addSeparator();
+    exportMenu->addAction(actCabrillo);
+    exportButton->setMenu(exportMenu);
+    tools->addWidget(exportButton);
+    connect(m_outputScope, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &LogbookDialog::updateOutputScope);
 
     auto* searchRow=new QHBoxLayout;
+    m_searchField = new QComboBox(this);
+    m_searchField->setObjectName(QStringLiteral("logbookSearchField"));
+    searchRow->addWidget(m_searchField);
     m_quickSearchEdit=new QLineEdit(this); m_quickSearchEdit->setObjectName("logbookSearch");
     m_quickSearchEdit->setClearButtonEnabled(true);
-    m_quickSearchEdit->setPlaceholderText(L("Search callsign, locator or any field..."));
+    m_quickSearchEdit->setAccessibleName(L("Search logbook"));
+    m_quickSearchEdit->setPlaceholderText(L("Search logbook"));
     searchRow->addWidget(m_quickSearchEdit,1);
     m_clearSearchButton=new QPushButton(L("Reset filters"),this);
     searchRow->addWidget(m_clearSearchButton);
     mainLayout->addLayout(searchRow);
 
     auto* filters = new QGridLayout;
-    m_bandCombo=new QComboBox(this); m_bandCombo->setObjectName("logbookBand");
-    m_modeCombo=new QComboBox(this); m_modeCombo->setObjectName("logbookMode");
-    m_bandCombo->setEditable(true); m_modeCombo->setEditable(true);
-    m_bandCombo->addItem(""); m_modeCombo->addItem("");
-    QSet<QString> bands,modes;
-    if(m_logbook) for(const auto& e:m_logbook->records()) { if(!e.band.isEmpty()) bands.insert(e.band); if(!e.mode.isEmpty()) modes.insert(e.mode); }
-    auto bandNames=bands.values();bandNames.sort();m_bandCombo->addItems(bandNames);
-    auto modeNames=modes.values();modeNames.sort();m_modeCombo->addItems(modeNames);
-    m_bandEdit=m_bandCombo->lineEdit(); m_modeEdit=m_modeCombo->lineEdit();
-    m_bandEdit->setPlaceholderText(L("All bands"));m_modeEdit->setPlaceholderText(L("All modes"));
-    m_period=new QComboBox(this);m_period->setObjectName("logbookPeriod");
-    m_period->addItems({L("All dates"),L("Today (UTC)"),L("Yesterday (UTC)"),L("Last 7 days"),L("Custom UTC interval")});
-    filters->addWidget(new QLabel(L("Band"),this),0,0);filters->addWidget(m_bandCombo,0,1);
-    filters->addWidget(new QLabel(L("Mode"),this),0,2);filters->addWidget(m_modeCombo,0,3);
-    filters->addWidget(new QLabel(L("Period"),this),0,4);filters->addWidget(m_period,0,5);
-    filters->setColumnStretch(1,1);filters->setColumnStretch(3,1);filters->setColumnStretch(5,2);
+    m_bandCombo = new QLogSmartSearchBox(this);
+    m_bandCombo->setObjectName(QStringLiteral("logbookBand"));
+    m_modeCombo = new QLogSmartSearchBox(this);
+    m_modeCombo->setObjectName(QStringLiteral("logbookMode"));
+    m_countryFilter = new QLogSmartSearchBox(this);
+    m_countryFilter->setObjectName(QStringLiteral("logbookCountry"));
+    m_period = new QComboBox(this);
+    m_period->setObjectName(QStringLiteral("logbookPeriod"));
+    m_period->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_period->setMinimumContentsLength(12);
+    filters->addWidget(m_bandCombo, 0, 0);
+    filters->addWidget(m_modeCombo, 0, 1);
+    filters->addWidget(m_countryFilter, 0, 2);
+    filters->addWidget(m_period, 0, 3);
+    for (int column = 0; column < 4; ++column) filters->setColumnStretch(column, 1);
+    retranslateFilters();
     mainLayout->addLayout(filters);
     auto* interval=new QWidget(this); auto* dates=new QHBoxLayout(interval);dates->setContentsMargins(0,0,0,0);
     m_fromEnabled=new QCheckBox(L("From UTC"),interval);m_toEnabled=new QCheckBox(L("Until UTC (excluded)"),interval);
@@ -198,11 +283,15 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     mainLayout->addWidget(interval); interval->hide();
     m_filterError=new QLabel(L("End UTC must be after start UTC."),this);m_filterError->setWordWrap(true);
     mainLayout->addWidget(m_filterError);m_filterError->hide();
-    connect(m_period,QOverload<int>::of(&QComboBox::currentIndexChanged),this,[this,interval](int index){interval->setVisible(index==4);refreshTable();});
+    connect(m_period, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, interval](int) {
+        interval->setVisible(m_period->currentData().toString() == QStringLiteral("custom"));
+        scheduleUtcRefresh();
+        refreshTable();
+    });
 
     auto* advancedToggle=new QToolButton(this);advancedToggle->setText(L("More filters"));advancedToggle->setCheckable(true);
     advancedToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);advancedToggle->setArrowType(Qt::RightArrow);
-    searchRow->insertWidget(1,advancedToggle);
+    searchRow->insertWidget(2,advancedToggle);
     auto* advanced=new QWidget(this);auto* advancedForm=new QGridLayout(advanced);advancedForm->setContentsMargins(0,0,0,0);
     m_callEdit=new QLineEdit(this);m_gridEdit=new QLineEdit(this);m_rstSentEdit=new QLineEdit(this);m_rstReceivedEdit=new QLineEdit(this);
     advancedForm->addWidget(new QLabel(L("Callsign"),this),0,0);advancedForm->addWidget(m_callEdit,0,1);
@@ -213,11 +302,11 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     connect(advancedToggle,&QToolButton::toggled,this,[advanced,advancedToggle](bool on){advanced->setVisible(on);advancedToggle->setArrowType(on?Qt::DownArrow:Qt::RightArrow);});
 
     m_summaryLabel = new QLabel(this);
-    m_summaryLabel->setMinimumWidth(220);
+    m_summaryLabel->setWordWrap(true);
 
     m_table = new QTableWidget(this);
     m_table->setColumnCount(0);
-    m_table->setMinimumHeight(180);
+    m_table->setMinimumHeight(145);
     m_table->setObjectName("logbookTable");
 
     /*
@@ -228,6 +317,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
      */
     QHeaderView *header = m_table->horizontalHeader();
     header->setStretchLastSection(true);
+    header->setSectionsMovable(true);
     header->setSectionResizeMode(QHeaderView::Interactive);
     header->setMinimumSectionSize(80);
     m_table->verticalHeader()->setVisible(false);
@@ -237,27 +327,57 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
     m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setAlternatingRowColors(true);
+    m_table->setShowGrid(false);
+    m_table->setWordWrap(false);
+    m_table->setTabKeyNavigation(false);
     m_table->setSortingEnabled(true);
     m_table->setContextMenuPolicy(Qt::CustomContextMenu);
     m_table->setStyleSheet(QStringLiteral(
         "QTableWidget::item { padding: 2px; }"
         "QHeaderView::section { padding: 3px; font-weight: 600; }"));
 
-    mainLayout->addWidget(m_table,1);
-    auto* selectionRow=new QHBoxLayout;
-    auto* selectVisible=new QPushButton(L("Select visible"),this);
-    auto* clearSelection=new QPushButton(L("Clear selection"),this);
-    selectVisible->setObjectName("logbookSelectVisible"); clearSelection->setObjectName("logbookClearSelection");
-    selectionRow->addWidget(selectVisible);selectionRow->addWidget(clearSelection);
-    selectionRow->addWidget(m_summaryLabel,1);
-    m_closeButton=new QPushButton(L("Close"),this);selectionRow->addWidget(m_closeButton);
+    mainLayout->addWidget(toolbar);
+    mainLayout->addWidget(m_table, 1);
+    auto *selectionRow = new QHBoxLayout;
+    auto *viewButton = new QToolButton(this);
+    viewButton->setText(L("View"));
+    viewButton->setPopupMode(QToolButton::InstantPopup);
+    auto *viewMenu = new QMenu(viewButton);
+    viewMenu->addAction(m_actColumns);
+    viewMenu->addAction(m_actRefresh);
+    viewButton->setMenu(viewMenu);
+    selectionRow->addWidget(viewButton);
+    selectionRow->addWidget(m_summaryLabel, 1);
+    m_closeButton = new QPushButton(L("Close"), this);
+    selectionRow->addWidget(m_closeButton);
     mainLayout->addLayout(selectionRow);
-    connect(selectVisible,&QPushButton::clicked,this,&LogbookDialog::selectAllRows);
-    connect(clearSelection,&QPushButton::clicked,m_table,&QTableWidget::clearSelection);
-    m_actSelectAll->setShortcutContext(Qt::WidgetWithChildrenShortcut);addAction(m_actSelectAll);
+
+    auto *findShortcut = new QShortcut(QKeySequence::Find, this);
+    connect(findShortcut, &QShortcut::activated, this, &LogbookDialog::focusSearch);
+    auto *selectShortcut = new QShortcut(QKeySequence::SelectAll, m_table);
+    selectShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(selectShortcut, &QShortcut::activated, this, &LogbookDialog::selectAllRows);
+    auto *deleteShortcut = new QShortcut(QKeySequence::Delete, m_table);
+    deleteShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(deleteShortcut, &QShortcut::activated, m_actDelete, &QAction::trigger);
+    auto *editShortcut = new QShortcut(QKeySequence(Qt::Key_F2), m_table);
+    editShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(editShortcut, &QShortcut::activated, m_actEditQso, &QAction::trigger);
+    connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int, int) { editQso(false); });
     m_searchDelay=new QTimer(this);m_searchDelay->setSingleShot(true);m_searchDelay->setInterval(180);
     connect(m_searchDelay,&QTimer::timeout,this,&LogbookDialog::refreshTable);
-    const auto lineEdits = {m_quickSearchEdit, m_callEdit, m_rstSentEdit, m_rstReceivedEdit, m_bandEdit, m_modeEdit, m_gridEdit};
+    m_utcDayTimer = new QTimer(this);
+    m_utcDayTimer->setSingleShot(true);
+    connect(m_utcDayTimer, &QTimer::timeout, this, [this] {
+        if (isVisible()) rebuildTable(true);
+        scheduleUtcRefresh();
+    });
+    for (auto *facet : {m_bandCombo, m_modeCombo, m_countryFilter}) {
+        connect(facet, &QLogSmartSearchBox::currentValueChanged, this, &LogbookDialog::refreshTable);
+    }
+    connect(m_searchField, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &LogbookDialog::refreshTable);
+    const auto lineEdits = {m_quickSearchEdit, m_callEdit, m_rstSentEdit, m_rstReceivedEdit, m_gridEdit};
     for (QLineEdit *edit : lineEdits) {
         connect(edit, &QLineEdit::textChanged,
                 this, [this]{m_searchDelay->start();});
@@ -283,7 +403,7 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
 
     connect(m_actImport, &QAction::triggered, this, &LogbookDialog::importAdif);
     connect(m_actExportAll, &QAction::triggered, this, &LogbookDialog::exportAllAdif);
-    connect(m_actRefresh, &QAction::triggered, this, &LogbookDialog::refreshTable);
+    connect(m_actRefresh, &QAction::triggered, this, &LogbookDialog::reloadLogbook);
     connect(m_actDelete, &QAction::triggered, this, &LogbookDialog::deleteSelectedRecords);
     connect(m_actPrint, &QAction::triggered, this, &LogbookDialog::printLogbook);
     connect(m_actExportResult, &QAction::triggered, this, &LogbookDialog::exportSearchResultAdif);
@@ -304,13 +424,37 @@ LogbookDialog::LogbookDialog(AdifLogbook *logbook, AppSettings *settings, QWidge
 
     m_statusBar = new QStatusBar(this);
     m_statusBar->setSizeGripEnabled(false);
+    m_fileLabel = new QLabel(m_statusBar);
+    m_fileLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_fileLabel->setTextFormat(Qt::PlainText);
+    m_statusBar->addPermanentWidget(m_fileLabel);
     mainLayout->addWidget(m_statusBar);
 
+    refreshFacets();
     refreshTable();
-    updateSelectionActions();
+    const int utcColumn = m_visibleColumnKeys.indexOf(QStringLiteral("UTC"));
+    if (utcColumn >= 0) m_table->sortItems(utcColumn, Qt::DescendingOrder);
+    m_quickSearchEdit->setFocus();
     MadModemUi::scaleWidgetTree(this);
-    if(auto* screen=QGuiApplication::primaryScreen()) resize(size().boundedTo(screen->availableGeometry().size()*0.9));
-    QTimer::singleShot(0, this, &LogbookDialog::adjustColumnWidths);
+    if (const auto *screen = QGuiApplication::primaryScreen()) {
+        resize(size().boundedTo(screen->availableGeometry().size() * 0.9));
+    }
+    adjustColumnWidths();
+    if (m_settings) {
+        const QSettings prefs(AppSettings::settingsFilePath(), QSettings::IniFormat);
+        restoreGeometry(prefs.value(QStringLiteral("Logbook/windowGeometry")).toByteArray());
+        if (prefs.value(QStringLiteral("Logbook/headerKeys")).toStringList() == m_visibleColumnKeys) {
+            m_table->horizontalHeader()->restoreState(prefs.value(QStringLiteral("Logbook/header")).toByteArray());
+        }
+    }
+}
+
+void LogbookDialog::setStore(AsyncLogbook *store)
+{
+    m_store = store;
+    m_actImport->setEnabled(store != nullptr);
+    m_actRefresh->setEnabled(store != nullptr);
+    updateSelectionActions();
 }
 
 void LogbookDialog::setTextTranslator(std::function<QString(const QString &)> translator)
@@ -397,20 +541,27 @@ void LogbookDialog::retranslateVisibleText()
 {
     setWindowTitle(L("MadModem logbook"));
     retranslateQObjectTree(this);
-    const QSignalBlocker block(m_period);
-    const QStringList periods={L("All dates"),L("Today (UTC)"),L("Yesterday (UTC)"),L("Last 7 days"),L("Custom UTC interval")};
-    for(int i=0;i<periods.size();++i) m_period->setItemText(i,periods[i]);
+    retranslateFilters();
+    refreshFacets();
     if (m_table != nullptr && m_logbook != nullptr) {
-        refreshTable();
+        rebuildTable(true);
     } else {
         updateStatusBar();
     }
+    m_quickSearchEdit->setAccessibleName(L("Search logbook"));
+    m_outputScope->setAccessibleName(L("Export scope"));
     updateSelectionActions();
 }
 
-void LogbookDialog::resizeEvent(QResizeEvent *event)
+void LogbookDialog::done(int result)
 {
-    QDialog::resizeEvent(event);
+    if (m_settings) {
+        QSettings prefs(AppSettings::settingsFilePath(), QSettings::IniFormat);
+        prefs.setValue(QStringLiteral("Logbook/windowGeometry"), saveGeometry());
+        prefs.setValue(QStringLiteral("Logbook/headerKeys"), m_visibleColumnKeys);
+        prefs.setValue(QStringLiteral("Logbook/header"), m_table->horizontalHeader()->saveState());
+    }
+    QDialog::done(result);
 }
 
 void LogbookDialog::adjustColumnWidths()
@@ -423,8 +574,9 @@ void LogbookDialog::adjustColumnWidths()
      * Common ADIF columns stay readable; the complete ADIF payload is exposed
      * through additional per-field columns with horizontal scrolling.
      */
-    const QMap<QString,QString> samples{{"UTC","2026-10-07 17:59:59"},{"CALL","IZ6NNH/P"},{"GRIDSQUARE","JN63HX"},
-        {"RST_SENT","-24"},{"RST_RCVD","-24"},{"BAND","1.25m"},{"MODE","MSK144"},{"FREQ","144.174000"}};
+    const QMap<QString, QString> samples{{"UTC", "2026-10-07 17:59:59"}, {"CALL", "IZ6NNH/P"},
+        {"GRIDSQUARE", "JN63HX"}, {"RST_SENT", "-24"}, {"RST_RCVD", "-24"}, {"BAND", "1.25m"},
+        {"MODE", "MSK144"}, {"FREQ", "144.174000"}};
     for(int col=0;col<m_visibleColumnKeys.size();++col) {
         const auto key=m_visibleColumnKeys[col];
         const int width=qMax(m_table->fontMetrics().horizontalAdvance(samples.value(key,"WWWWWWWWWW")),
@@ -436,12 +588,10 @@ void LogbookDialog::adjustColumnWidths()
 LogbookSearchCriteria LogbookDialog::currentCriteria() const
 {
     LogbookSearchCriteria criteria;
-    criteria.anyText = m_quickSearchEdit != nullptr ? m_quickSearchEdit->text() : QString();
+    if (m_searchField->currentData().toString().isEmpty()) criteria.anyText = m_quickSearchEdit->text();
     criteria.callsign = m_callEdit != nullptr ? m_callEdit->text() : QString();
     criteria.rstSent = m_rstSentEdit != nullptr ? m_rstSentEdit->text() : QString();
     criteria.rstReceived = m_rstReceivedEdit != nullptr ? m_rstReceivedEdit->text() : QString();
-    criteria.band = m_bandEdit != nullptr ? m_bandEdit->text() : QString();
-    criteria.mode = m_modeEdit != nullptr ? m_modeEdit->text() : QString();
     criteria.grid = m_gridEdit != nullptr ? m_gridEdit->text() : QString();
     return criteria;
 }
@@ -501,9 +651,9 @@ QStringList LogbookDialog::defaultVisibleColumnKeys() const
 
 QStringList LogbookDialog::visibleColumnKeys() const
 {
-    const QStringList available = allAvailableColumnKeys();
     QStringList configured;
     if (m_settings != nullptr && m_settings->logbookVisibleFieldsConfigured) {
+        const QStringList available = allAvailableColumnKeys();
         for (const QString &field : m_settings->logbookVisibleFields) {
             const QString key = field.trimmed().toUpper();
             if (!key.isEmpty() && available.contains(key) && !configured.contains(key)) {
@@ -523,11 +673,11 @@ QString LogbookDialog::columnLabel(const QString &key) const
     if (k == QStringLiteral("UTC")) return QStringLiteral("UTC");
     if (k == QStringLiteral("CALL")) return L("Callsign");
     if (k == QStringLiteral("GRIDSQUARE")) return L("Grid");
-    if (k == QStringLiteral("RST_SENT")) return L("RST sent");
-    if (k == QStringLiteral("RST_RCVD")) return L("RST rcvd");
+    if (k == QStringLiteral("RST_SENT")) return QStringLiteral("RST TX");
+    if (k == QStringLiteral("RST_RCVD")) return QStringLiteral("RST RX");
     if (k == QStringLiteral("BAND")) return L("Band");
     if (k == QStringLiteral("MODE")) return L("Mode");
-    if (k == QStringLiteral("FREQ")) return L("Freq");
+    if (k == QStringLiteral("FREQ")) return L("Freq (MHz)");
     if (k == QStringLiteral("NAME")) return L("Name");
     if (k == QStringLiteral("QTH")) return QStringLiteral("QTH");
     if (k == QStringLiteral("COMMENT")) return L("Comment");
@@ -545,7 +695,10 @@ QString LogbookDialog::columnValue(const LogbookEntry &entry, const QString &key
     if (k == QStringLiteral("RST_SENT")) return entry.rstSent;
     if (k == QStringLiteral("RST_RCVD")) return entry.rstReceived;
     if (k == QStringLiteral("BAND")) return entry.band;
-    if (k == QStringLiteral("MODE")) return entry.mode;
+    if (k == QStringLiteral("MODE")) {
+        const QString submode = entry.adifFields.value(QStringLiteral("SUBMODE")).trimmed().toUpper();
+        return submode.isEmpty() ? entry.mode : submode;
+    }
     if (k == QStringLiteral("FREQ")) return entry.freq;
     if (k == QStringLiteral("NAME")) return entry.name;
     if (k == QStringLiteral("QTH")) return entry.qth;
@@ -553,14 +706,102 @@ QString LogbookDialog::columnValue(const LogbookEntry &entry, const QString &key
     return entry.adifFields.value(k);
 }
 
+void LogbookDialog::focusSearch()
+{
+    m_quickSearchEdit->setFocus();
+    m_quickSearchEdit->selectAll();
+}
+
+void LogbookDialog::refreshFromStore()
+{
+    if (m_refreshScheduled) return;
+    m_refreshScheduled = true;
+    QTimer::singleShot(0, this, [this] {
+        m_refreshScheduled = false;
+        refreshFacets();
+        rebuildTable(true);
+    });
+}
+
+void LogbookDialog::retranslateFilters()
+{
+    const auto resetItems = [this](QComboBox *box, const QList<QPair<QString, QString>> &entries) {
+        const QSignalBlocker blocker(box);
+        const int current = qMax(0, box->currentIndex());
+        box->clear();
+        for (const auto &entry : entries) box->addItem(L(entry.first), entry.second);
+        box->setCurrentIndex(current);
+    };
+    resetItems(m_searchField, {{"All fields", ""}, {"Callsign", "CALL"}, {"Grid", "GRIDSQUARE"},
+                               {"Name", "NAME"}, {"Comment", "COMMENT"}});
+    resetItems(m_period, {{"All dates", "all"}, {"Today (UTC)", "TODAY"},
+                          {"Yesterday (UTC)", "TODAY-1"}, {"Last 7 days", "TODAY-6:TODAY"},
+                          {"Custom UTC interval", "custom"}, {"This week (UTC)", "WEEK_START:TODAY"},
+                          {"This month (UTC)", "MONTH_START:TODAY"}, {"This year (UTC)", "YEAR_START:TODAY"}});
+    m_searchField->setAccessibleName(L("Search field"));
+    m_period->setAccessibleName(L("Period"));
+}
+
+void LogbookDialog::scheduleUtcRefresh()
+{
+    m_utcDayTimer->stop();
+    const QString preset = m_period->currentData().toString();
+    if (preset == QStringLiteral("all") || preset == QStringLiteral("custom")) return;
+    const auto now = QDateTime::currentDateTimeUtc();
+    const QDateTime tomorrow(now.date().addDays(1), QTime(0, 0), Qt::UTC);
+    m_utcDayTimer->start(int(now.msecsTo(tomorrow)) + 100);
+}
+
+void LogbookDialog::refreshFacets()
+{
+    QSet<QString> bands;
+    QSet<QString> modes;
+    QSet<QString> countries;
+    if (m_logbook) {
+        for (const auto &entry : m_logbook->records()) {
+            if (!entry.band.isEmpty()) bands.insert(entry.band.trimmed().toLower());
+            const QString submode = columnValue(entry, QStringLiteral("MODE")).trimmed().toUpper();
+            const QString mode = entry.mode.trimmed().toUpper();
+            if (!mode.isEmpty()) modes.insert(mode);
+            if (!submode.isEmpty()) modes.insert(submode);
+            const QString country = logbookCountry(entry);
+            if (!country.isEmpty()) countries.insert(country);
+        }
+    }
+    m_bandCombo->setChoices(bands.values(), L("All bands"), L("Search bands"));
+    m_modeCombo->setChoices(modes.values(), L("All modes"), L("Search modes"));
+    m_countryFilter->setChoices(countries.values(), L("All DXCC"), L("Search DXCC"));
+}
+
+void LogbookDialog::flushSearch()
+{
+    if (m_searchDelay->isActive()) refreshTable();
+}
+
 void LogbookDialog::refreshTable()
+{
+    rebuildTable(false);
+}
+
+void LogbookDialog::rebuildTable(bool preserveSelection)
 {
     if (m_logbook == nullptr || m_table == nullptr) {
         return;
     }
 
-    if(m_searchDelay) m_searchDelay->stop();
+    const bool sameFile = m_displayedFile == m_logbook->fileName();
+    const bool restoreSelection = preserveSelection && sameFile && !m_searchDelay->isActive();
+    const int scroll = m_table->verticalScrollBar()->value();
+    QHash<QString, int> previousSelection;
+    if (restoreSelection) {
+        for (const auto &entry : selectedRecords()) ++previousSelection[AdifLogbook::entryToAdif(entry)];
+    }
+    m_displayedFile = m_logbook->fileName();
+    m_searchDelay->stop();
+    m_table->setUpdatesEnabled(false);
+    const QSignalBlocker selectionSignals(m_table->selectionModel());
     m_table->clearSelection();
+    const QStringList previousColumns = m_visibleColumnKeys;
     m_visibleColumnKeys = visibleColumnKeys();
     const QStringList primaryKeys = {
         QStringLiteral("UTC"), QStringLiteral("CALL"), QStringLiteral("GRIDSQUARE"),
@@ -585,21 +826,29 @@ void LogbookDialog::refreshTable()
     m_table->setHorizontalHeaderLabels(headers);
 
     m_displayedRecords = m_logbook->filteredRecords(currentCriteria());
-    // Band/mode selectors are exact. A 2m activity must not include 12m QSOs.
-    const QString band=m_bandEdit->text().trimmed(), mode=m_modeEdit->text().trimmed();
-    m_displayedRecords.erase(std::remove_if(m_displayedRecords.begin(),m_displayedRecords.end(),[&](const LogbookEntry& e){
-        return (!band.isEmpty() && e.band.trimmed().compare(band,Qt::CaseInsensitive)!=0) ||
-               (!mode.isEmpty() && e.mode.trimmed().compare(mode,Qt::CaseInsensitive)!=0);
-    }),m_displayedRecords.end());
-    const int period=m_period->currentIndex();
-    QDateTime from,until;
-    const auto today=QDateTime(QDateTime::currentDateTimeUtc().date(),QTime(0,0),Qt::UTC);
-    if(period==1) {from=today;until=today.addDays(1);}
-    else if(period==2) {from=today.addDays(-1);until=today;}
-    else if(period==3) {from=today.addDays(-6);until=today.addDays(1);}
-    else if(period==4) {
-        if(m_fromEnabled->isChecked()) from=m_fromDateEdit->dateTime();
-        if(m_toEnabled->isChecked()) until=m_toDateEdit->dateTime();
+    const QString band = m_bandCombo->currentValue();
+    const QString mode = m_modeCombo->currentValue();
+    const QString country = m_countryFilter->currentValue();
+    const QString field = m_searchField->currentData().toString();
+    const QString query = m_quickSearchEdit->text().trimmed();
+    m_displayedRecords.erase(std::remove_if(m_displayedRecords.begin(), m_displayedRecords.end(),
+                                           [&](const LogbookEntry &entry) {
+        return (!band.isEmpty() && entry.band.trimmed().compare(band, Qt::CaseInsensitive) != 0) ||
+               (!mode.isEmpty() && entry.mode.trimmed().compare(mode, Qt::CaseInsensitive) != 0 &&
+                columnValue(entry, QStringLiteral("MODE")).compare(mode, Qt::CaseInsensitive) != 0) ||
+               (!country.isEmpty() && logbookCountry(entry).compare(country, Qt::CaseInsensitive) != 0) ||
+               (!field.isEmpty() && !columnValue(entry, field).contains(query, Qt::CaseInsensitive));
+    }), m_displayedRecords.end());
+
+    QDateTime from, until;
+    const QString preset = m_period->currentData().toString();
+    if (preset == QStringLiteral("custom")) {
+        if (m_fromEnabled->isChecked()) from = m_fromDateEdit->dateTime();
+        if (m_toEnabled->isChecked()) until = m_toDateEdit->dateTime();
+    } else if (preset != QStringLiteral("all")) {
+        const auto anchors = preset.split(QLatin1Char(':'));
+        const QSOFilterDateRange range{anchors.first(), anchors.last()};
+        range.resolve(QDateTime::currentDateTimeUtc().date(), from, until);
     }
     const bool invalidInterval=from.isValid() && until.isValid() && until<=from;
     if(from.isValid() || until.isValid()) {
@@ -607,56 +856,278 @@ void LogbookDialog::refreshTable()
             return !e.utc.isValid() || (from.isValid() && e.utc<from) || (until.isValid() && e.utc>=until);
         }),m_displayedRecords.end());
     }
-    m_filterError->setText(invalidInterval?L("End UTC must be after start UTC."):L("No QSOs match the current filters."));
+    m_filterError->setText(invalidInterval ? L("End UTC must be after start UTC.") :
+        (m_logbook->count() == 0 ? L("The logbook is empty.") : L("No QSOs match the current filters.")));
     m_filterError->setVisible(invalidInterval || m_displayedRecords.isEmpty());
     m_table->setRowCount(m_displayedRecords.size());
 
     for (int row = 0; row < m_displayedRecords.size(); ++row) {
         const LogbookEntry &entry = m_displayedRecords.at(row);
         for (int col = 0; col < m_visibleColumnKeys.size(); ++col) {
-            QTableWidgetItem *item = new QTableWidgetItem(columnValue(entry, m_visibleColumnKeys.at(col)));
+            const auto &key = m_visibleColumnKeys.at(col);
+            const QString value = columnValue(entry, key);
+            const bool numeric = key == QStringLiteral("FREQ") || key == QStringLiteral("RST_SENT") ||
+                                 key == QStringLiteral("RST_RCVD");
+            QTableWidgetItem *item = numeric ? new NumericLogbookCell(value) : new QTableWidgetItem(value);
             item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsEnabled);
             item->setData(Qt::UserRole, row);
             m_table->setItem(row, col, item);
         }
     }
 
-    if (m_summaryLabel != nullptr) {
-        m_summaryLabel->setText(QString("%1 / %2 %3")
-                                .arg(m_displayedRecords.size())
-                                .arg(m_logbook->count())
-                                .arg(L("QSOs shown")));
-    }
     m_table->setSortingEnabled(true);
-    updateStatusBar();
+    if (!previousSelection.isEmpty()) {
+        QItemSelection selection;
+        for (int row = 0; row < m_table->rowCount() && !previousSelection.isEmpty(); ++row) {
+            const int recordIndex = m_table->item(row, 0)->data(Qt::UserRole).toInt();
+            auto found = previousSelection.find(AdifLogbook::entryToAdif(m_displayedRecords.at(recordIndex)));
+            if (found == previousSelection.end()) continue;
+            selection.select(m_table->model()->index(row, 0),
+                             m_table->model()->index(row, m_table->columnCount() - 1));
+            if (--found.value() == 0) previousSelection.erase(found);
+        }
+        m_table->selectionModel()->select(selection, QItemSelectionModel::Select);
+    }
+    if (restoreSelection) m_table->verticalScrollBar()->setValue(scroll);
+    m_table->setUpdatesEnabled(true);
+    if (previousColumns != m_visibleColumnKeys) adjustColumnWidths();
     updateSelectionActions();
-    adjustColumnWidths();
 }
 
 void LogbookDialog::clearSearch()
 {
-    const bool oldFrom = m_fromEnabled != nullptr && m_fromEnabled->blockSignals(true);
-    const bool oldTo = m_toEnabled != nullptr && m_toEnabled->blockSignals(true);
-
-    if (m_quickSearchEdit != nullptr) m_quickSearchEdit->clear();
-    if (m_callEdit != nullptr) m_callEdit->clear();
-    if (m_rstSentEdit != nullptr) m_rstSentEdit->clear();
-    if (m_rstReceivedEdit != nullptr) m_rstReceivedEdit->clear();
-    if (m_bandEdit != nullptr) m_bandEdit->clear();
-    if (m_modeEdit != nullptr) m_modeEdit->clear();
-    if (m_gridEdit != nullptr) m_gridEdit->clear();
-    if (m_fromEnabled != nullptr) m_fromEnabled->setChecked(false);
-    if (m_toEnabled != nullptr) m_toEnabled->setChecked(false);
-    if (m_fromDateEdit != nullptr) m_fromDateEdit->setEnabled(false);
-    if (m_toDateEdit != nullptr) m_toDateEdit->setEnabled(false);
-
-    if (m_fromEnabled != nullptr) m_fromEnabled->blockSignals(oldFrom);
-    if (m_toEnabled != nullptr) m_toEnabled->blockSignals(oldTo);
-
+    const QSignalBlocker periodSignal(m_period);
+    const QSignalBlocker fromSignal(m_fromEnabled);
+    const QSignalBlocker toSignal(m_toEnabled);
+    for (auto *edit : {m_quickSearchEdit, m_callEdit, m_gridEdit, m_rstSentEdit, m_rstReceivedEdit}) {
+        const QSignalBlocker block(edit);
+        edit->clear();
+    }
+    for (auto *facet : {m_bandCombo, m_modeCombo, m_countryFilter}) {
+        const QSignalBlocker block(facet);
+        facet->setCurrentValue(QString());
+    }
     m_period->setCurrentIndex(0);
-    m_fromEnabled->setChecked(true);m_toEnabled->setChecked(true);
-    m_fromDateEdit->setEnabled(true);m_toDateEdit->setEnabled(true);
+    scheduleUtcRefresh();
+    m_fromDateEdit->parentWidget()->hide();
+    m_fromEnabled->setChecked(true);
+    m_toEnabled->setChecked(true);
+    m_fromDateEdit->setEnabled(true);
+    m_toDateEdit->setEnabled(true);
     refreshTable();
+    focusSearch();
+}
+
+void LogbookDialog::editQso(bool create)
+{
+    if (!m_store || !m_logbook) return;
+    flushSearch();
+    const auto selected = create ? QVector<LogbookEntry>() : selectedRecords();
+    if (!create && selected.size() != 1) return;
+    const QString activeFile = m_logbook->fileName();
+    const LogbookEntry original = create ? LogbookEntry() : selected.first();
+    LogbookEntry entry = original;
+
+    QDialog editor(this);
+    editor.setObjectName(QStringLiteral("logbookQsoEditor"));
+    editor.setWindowTitle(L(create ? "New QSO" : "Edit QSO"));
+    auto *container = new QVBoxLayout(&editor);
+    auto *tabs = new QTabWidget(&editor);
+    container->addWidget(tabs);
+    auto *qsoPage = new QWidget(tabs);
+    auto *stationPage = new QWidget(tabs);
+    auto *contestPage = new QWidget(tabs);
+    auto *layout = new QFormLayout(qsoPage);
+    auto *stationLayout = new QFormLayout(stationPage);
+    auto *contestLayout = new QFormLayout(contestPage);
+    tabs->addTab(qsoPage, L("QSO"));
+    tabs->addTab(stationPage, L("Station"));
+    tabs->addTab(contestPage, L("Contest"));
+
+    const auto field = [this](QFormLayout *form, const QString &key, const QString &label, const QString &value) {
+        auto *edit = new QLineEdit(value, form->parentWidget());
+        edit->setObjectName(key);
+        form->addRow(L(label), edit);
+        return edit;
+    };
+    auto *call = field(layout, "CALL", "Callsign", entry.callsign);
+    auto *date = new QDateTimeEdit(entry.utc.isValid() ? entry.utc.toUTC() : QDateTime::currentDateTimeUtc(), &editor);
+    date->setObjectName(QStringLiteral("UTC"));
+    date->setTimeSpec(Qt::UTC);
+    date->setDisplayFormat(QStringLiteral("yyyy-MM-dd HH:mm:ss"));
+    date->setCalendarPopup(true);
+    auto *useDate = new QCheckBox(L("Date and time (UTC)"), &editor);
+    useDate->setObjectName(QStringLiteral("useUtc"));
+    useDate->setChecked(create || entry.utc.isValid());
+    date->setEnabled(useDate->isChecked());
+    connect(useDate, &QCheckBox::toggled, date, &QWidget::setEnabled);
+    if (create || original.utc.isValid()) {
+        layout->addRow(L("Date and time (UTC)"), date);
+        useDate->hide();
+    } else {
+        layout->addRow(useDate, date);
+    }
+    auto *band = field(layout, "BAND", "Band", entry.band);
+    auto *mode = field(layout, "MODE", "Mode", entry.mode);
+    auto *grid = field(layout, "GRIDSQUARE", "Grid", entry.grid);
+    auto *freq = field(layout, "FREQ", "Frequency (MHz)", entry.freq);
+    auto *sent = field(layout, "RST_SENT", "RST sent", entry.rstSent);
+    auto *received = field(layout, "RST_RCVD", "RST rcvd", entry.rstReceived);
+    auto *name = field(stationLayout, "NAME", "Name", entry.name);
+    auto *qth = field(stationLayout, "QTH", "QTH", entry.qth);
+    auto *comment = field(layout, "COMMENT", "Comment", entry.comment);
+    auto *ownCall = field(stationLayout, "STATION_CALLSIGN", "Station callsign", entry.stationCallsign);
+    auto *contestId = field(contestLayout, "CONTEST_ID", "Contest ID", entry.adifFields.value("CONTEST_ID"));
+    auto *exchangeSent = field(contestLayout, "STX_STRING", "Exchange sent", entry.adifFields.value("STX_STRING"));
+    auto *exchangeReceived = field(contestLayout, "SRX_STRING", "Exchange received", entry.adifFields.value("SRX_STRING"));
+    if (create && m_settings) {
+        const auto station = AdifLogbook::normalizeCallsign(m_settings->textMyCallsign);
+        ownCall->setText(station.isEmpty() ? AdifLogbook::normalizeCallsign(m_settings->ft8MyCallsign) : station);
+    }
+    if (!create) {
+        auto *raw = new QTableWidget(entry.adifFields.size(), 2, tabs);
+        raw->setHorizontalHeaderLabels({L("Field"), L("Value")});
+        raw->horizontalHeader()->setStretchLastSection(true);
+        raw->verticalHeader()->hide();
+        raw->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        int row = 0;
+        for (auto it = entry.adifFields.cbegin(); it != entry.adifFields.cend(); ++it, ++row) {
+            raw->setItem(row, 0, new QTableWidgetItem(it.key()));
+            raw->setItem(row, 1, new QTableWidgetItem(it.value()));
+        }
+        raw->resizeColumnToContents(0);
+        tabs->addTab(raw, L("ADIF fields"));
+    }
+    auto *errorLabel = new QLabel(&editor);
+    errorLabel->setWordWrap(true);
+    errorLabel->hide();
+    container->addWidget(errorLabel);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &editor);
+    buttons->button(QDialogButtonBox::Save)->setText(L("Save"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(L("Cancel"));
+    container->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, &editor, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, &editor, [&] {
+        const QString rawCall = call->text().trimmed().toUpper();
+        const QString rawFreq = freq->text().trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
+        bool validFrequency = false;
+        const double mhz = QLocale::c().toDouble(rawFreq, &validFrequency);
+        const QString validation = rawCall.isEmpty() || AdifLogbook::normalizeCallsign(rawCall) != rawCall ?
+            L("Enter a callsign using letters, digits or /.") :
+            (!rawFreq.isEmpty() && (!validFrequency || !(mhz > 0.0) || !std::isfinite(mhz))) ?
+                L("Enter a positive frequency in MHz.") : QString();
+        if (!validation.isEmpty()) {
+            tabs->setCurrentIndex(0);
+            errorLabel->setText(validation);
+            errorLabel->show();
+            return;
+        }
+        entry = original;
+        const auto assign = [&entry](QLineEdit *input, QString &value, const QString &newValue) {
+            if (value == newValue) return;
+            value = newValue;
+            entry.adifFields.remove(input->objectName());
+            entry.adifFieldOrder.removeAll(input->objectName());
+        };
+        assign(call, entry.callsign, rawCall);
+        assign(band, entry.band, band->text().trimmed().toLower());
+        const QString newMode = mode->text().trimmed().toUpper();
+        if (newMode != entry.mode) {
+            entry.adifFields.remove(QStringLiteral("SUBMODE"));
+            entry.adifFieldOrder.removeAll(QStringLiteral("SUBMODE"));
+        }
+        assign(mode, entry.mode, newMode);
+        assign(grid, entry.grid, grid->text().trimmed().toUpper());
+        if (entry.grid.isEmpty() && entry.grid != original.grid) {
+            entry.adifFields.remove(QStringLiteral("VUCC_GRIDS"));
+            entry.adifFieldOrder.removeAll(QStringLiteral("VUCC_GRIDS"));
+        }
+        assign(freq, entry.freq, rawFreq);
+        assign(sent, entry.rstSent, sent->text().trimmed().toUpper());
+        assign(received, entry.rstReceived, received->text().trimmed().toUpper());
+        assign(name, entry.name, name->text().trimmed());
+        assign(qth, entry.qth, qth->text().trimmed());
+        assign(ownCall, entry.stationCallsign, AdifLogbook::normalizeCallsign(ownCall->text()));
+        for (auto *exchange : {contestId, exchangeSent, exchangeReceived}) {
+            const QString key = exchange->objectName();
+            const QString value = exchange->text().trimmed();
+            if (value == entry.adifFields.value(key)) continue;
+            if (value.isEmpty()) {
+                entry.adifFields.remove(key);
+                entry.adifFieldOrder.removeAll(key);
+            } else {
+                entry.adifFields.insert(key, value);
+            }
+        }
+        assign(comment, entry.comment, comment->text().trimmed());
+        if (entry.comment.isEmpty() && entry.comment != original.comment) {
+            entry.adifFields.remove(QStringLiteral("NOTES"));
+            entry.adifFieldOrder.removeAll(QStringLiteral("NOTES"));
+        }
+        if (useDate->isChecked()) {
+            entry.utc = date->dateTime().toUTC();
+            if (original.utc.isValid() && original.utcEnd.isValid() && entry.utc != original.utc) {
+                entry.utcEnd = entry.utc.addMSecs(original.utc.msecsTo(original.utcEnd));
+            }
+        } else {
+            entry.utc = QDateTime();
+            entry.adifFields.remove(QStringLiteral("QSO_DATE"));
+            entry.adifFields.remove(QStringLiteral("TIME_ON"));
+        }
+        if (create) {
+            entry.adifFields.insert(QStringLiteral("APP_MADMODEM_QSO_ID"),
+                                    QUuid::createUuid().toString(QUuid::WithoutBraces));
+            entry.operatorCall = entry.stationCallsign;
+        }
+        editor.setEnabled(false);
+        QPointer<LogbookDialog> self(this);
+        QPointer<QDialog> activeEditor(&editor);
+        const auto saved = [self, activeEditor, errorLabel, entry, create](int result, const QString &error) {
+            if (!self) return;
+            if (activeEditor) {
+                activeEditor->setEnabled(true);
+                if (result >= 0) activeEditor->accept();
+                else {
+                    errorLabel->setText(self->L(error));
+                    errorLabel->show();
+                }
+            }
+            if (result < 0) return;
+            self->refreshFromStore();
+            self->m_statusBar->showMessage(self->L("QSO with %1 saved.").arg(entry.callsign), 6500);
+            if (create && result > 0) emit self->qsoAdded(entry);
+            emit self->logbookChanged();
+        };
+        if (create) m_store->append(entry, saved, false, activeFile);
+        else m_store->update(activeFile, original, entry, saved);
+    });
+    call->setFocus();
+    editor.resize(455, editor.sizeHint().height());
+    editor.exec();
+}
+
+void LogbookDialog::reloadLogbook()
+{
+    if (!m_logbook || !m_store) return;
+    setEnabled(false);
+    QPointer<LogbookDialog> self(this);
+    m_store->reload(m_logbook->fileName(), [self](int count, const QString &error) {
+        if (!self) return;
+        self->setEnabled(true);
+        if (count < 0) {
+            QMessageBox::warning(self, self->L("Reload ADIF"), self->L(error));
+            return;
+        }
+        self->refreshFromStore();
+        self->m_statusBar->showMessage(self->L("ADIF reloaded (%1 QSOs).").arg(count), 5000);
+    });
+}
+
+bool LogbookDialog::allowOutputPath(const QString &path)
+{
+    if (!m_logbook || !m_logbook->isCurrentFile(path)) return true;
+    QMessageBox::warning(this, L("Export"), L("Choose a destination other than the active logbook."));
+    return false;
 }
 
 void LogbookDialog::importAdif()
@@ -678,16 +1149,17 @@ void LogbookDialog::importAdif()
     if (!m_store) return;
     setEnabled(false);
     QPointer<LogbookDialog> self(this);
-    m_store->importFile(fileName, [self](int imported, const QString &error) {
+    m_store->importFile(fileName, [self](int imported, int duplicates, const QString &error) {
         if (!self) return;
         self->setEnabled(true);
         if (imported < 0) {
-            QMessageBox::warning(self, self->L("Import ADIF"), self->L("Import failed:") + " " + error);
+            QMessageBox::warning(self, self->L("Import ADIF"), self->L("Import failed:") + " " + self->L(error));
             return;
         }
-        self->refreshTable();
-        emit self->logbookChanged();
-        QMessageBox::information(self, self->L("Import ADIF"), self->L("Imported %1 QSO records.").arg(imported));
+        self->refreshFromStore();
+        if (imported) emit self->logbookChanged();
+        QMessageBox::information(self, self->L("Import ADIF"),
+            self->L("Imported QSOs: %1. Identical records skipped: %2.").arg(imported).arg(duplicates));
     });
 }
 
@@ -698,11 +1170,13 @@ QVector<LogbookEntry> LogbookDialog::selectedRecords() const
         return result;
     }
 
-    const QModelIndexList selectedRows = m_table->selectionModel()->selectedRows();
-    QSet<int> seenRows;
+    QModelIndexList selectedRows = m_table->selectionModel()->selectedRows();
+    std::sort(selectedRows.begin(), selectedRows.end(), [](const QModelIndex &left, const QModelIndex &right) {
+        return left.row() < right.row();
+    });
     for (const QModelIndex &index : selectedRows) {
         const int tableRow = index.row();
-        if (tableRow < 0 || seenRows.contains(tableRow)) {
+        if (tableRow < 0) {
             continue;
         }
         QTableWidgetItem *anchor = m_table->item(tableRow, 0);
@@ -710,7 +1184,6 @@ QVector<LogbookEntry> LogbookDialog::selectedRecords() const
         if (recordRow < 0 || recordRow >= m_displayedRecords.size()) {
             continue;
         }
-        seenRows.insert(tableRow);
         result.append(m_displayedRecords.at(recordRow));
     }
     return result;
@@ -721,59 +1194,76 @@ void LogbookDialog::updateStatusBar()
     if (m_statusBar == nullptr) {
         return;
     }
-    const int total = m_logbook != nullptr ? m_logbook->count() : 0;
-    const QString message=QFileInfo(m_logbook?m_logbook->fileName():QString()).fileName()+QString(" — %1 QSO").arg(total);
-    m_statusBar->showMessage(message);
+    const QFileInfo file(m_logbook ? m_logbook->fileName() : QString());
+    m_fileLabel->setText(file.fileName());
+    m_fileLabel->setToolTip(file.absoluteFilePath());
+    m_fileLabel->setAccessibleName(file.absoluteFilePath());
 }
 
 void LogbookDialog::updateSelectionActions()
 {
-    const bool hasSelection = !selectedRecords().isEmpty();
-    for (QAction *action : {m_actExportSelectedAdif, m_actExportSelectedCsv,
-                            m_actCopyCsv, m_actCopyAdif, m_actDelete}) {
-        if (action != nullptr) {
-            action->setEnabled(hasSelection);
-        }
+    const int selected = m_table->selectionModel()->selectedRows().size();
+    m_actNewQso->setEnabled(m_store != nullptr);
+    m_actEditQso->setEnabled(m_store && selected == 1);
+    for (QAction *action : {m_actExportSelectedAdif, m_actExportSelectedCsv, m_actCopyCsv, m_actCopyAdif}) {
+        action->setEnabled(selected > 0);
     }
-    if(hasSelection && !m_hadSelection) m_outputScope->setCurrentIndex(1);
-    if(!hasSelection && m_outputScope->currentIndex()==1) m_outputScope->setCurrentIndex(0);
-    m_hadSelection=hasSelection;
+    m_actDelete->setEnabled(m_store && selected > 0);
     updateOutputScope();
     updateStatusBar();
 }
 
-QVector<LogbookEntry> LogbookDialog::outputRecords() const
+QVector<LogbookEntry> LogbookDialog::outputRecords()
 {
-    if(m_outputScope->currentIndex()==1) return selectedRecords();
-    if(m_outputScope->currentIndex()==2 && m_logbook) return m_logbook->records();
-    return m_displayedRecords;
+    flushSearch();
+    if (m_outputScope->currentIndex() == 1) return selectedRecords();
+    if (m_outputScope->currentIndex() == 2 && m_logbook) return m_logbook->records();
+
+    QVector<LogbookEntry> results;
+    results.reserve(m_table->rowCount());
+    for (int row = 0; row < m_table->rowCount(); ++row) {
+        const int recordRow = m_table->item(row, 0)->data(Qt::UserRole).toInt();
+        results.append(m_displayedRecords.at(recordRow));
+    }
+    return results;
 }
 
 void LogbookDialog::updateOutputScope()
 {
-    const QSignalBlocker blocker(m_outputScope);
-    const int selected=selectedRecords().size();
-    m_outputScope->setItemText(0,L("Visible QSOs")+QString(" (%1)").arg(m_displayedRecords.size()));
-    m_outputScope->setItemText(1,L("Selected QSOs")+QString(" (%1)").arg(selected));
-    m_outputScope->setItemText(2,L("Full logbook")+QString(" (%1)").arg(m_logbook?m_logbook->count():0));
-    const bool available=!outputRecords().isEmpty();
-    m_actExport->setEnabled(available);
-    for(auto* action:{m_actPrint,m_actPdf,m_actStatsPdf}) action->setEnabled(available);
-    if(m_summaryLabel) m_summaryLabel->setText(L("Shown")+QString(": %1   ").arg(m_displayedRecords.size())+L("Selected")+QString(": %1").arg(selected));
+    const QSignalBlocker block(m_outputScope);
+    const int shown = m_displayedRecords.size();
+    const int selected = m_table->selectionModel()->selectedRows().size();
+    const int total = m_logbook ? m_logbook->count() : 0;
+    m_outputScope->setItemText(0, L("Filtered QSOs") + QString(" (%1)").arg(shown));
+    m_outputScope->setItemText(1, L("Selected QSOs") + QString(" (%1)").arg(selected));
+    m_outputScope->setItemText(2, L("Full logbook") + QString(" (%1)").arg(total));
+    const int counts[] = {shown, selected, total};
+    const bool available = counts[qMax(0, m_outputScope->currentIndex())] > 0;
+    for (auto *action : {m_actExport, m_actCsv, m_actScopeCopyAdif, m_actScopeCopyCsv,
+                         m_actPrint, m_actPdf, m_actStatsPdf}) {
+        action->setEnabled(available);
+    }
+    m_summaryLabel->setText(L("%1 of %2 QSOs · %3 selected").arg(shown).arg(total).arg(selected));
 }
 
 void LogbookDialog::showTableContextMenu(const QPoint &pos)
 {
+    const auto clicked = m_table->indexAt(pos);
+    if (clicked.isValid() && !m_table->selectionModel()->isRowSelected(clicked.row(), QModelIndex())) {
+        m_table->selectRow(clicked.row());
+    }
     QMenu menu(this);
-    menu.addAction(m_actCopyCsv);
-    menu.addAction(m_actCopyAdif);
+    menu.addAction(m_actEditQso);
     menu.addSeparator();
+    menu.addAction(m_actCopyAdif);
+    menu.addAction(m_actCopyCsv);
     menu.addAction(m_actExportSelectedAdif);
     menu.addAction(m_actExportSelectedCsv);
     menu.addSeparator();
     menu.addAction(m_actSelectAll);
-    menu.addAction(m_actColumns);
-    menu.addAction(m_actStatsPdf);
+    auto *clear = menu.addAction(L("Clear selection"));
+    connect(clear, &QAction::triggered, m_table, &QTableWidget::clearSelection);
+    menu.addSeparator();
     menu.addAction(m_actDelete);
     menu.exec(m_table->viewport()->mapToGlobal(pos));
 }
@@ -781,6 +1271,7 @@ void LogbookDialog::showTableContextMenu(const QPoint &pos)
 void LogbookDialog::selectAllRows()
 {
     if (m_table != nullptr) {
+        flushSearch();
         m_table->selectAll();
         updateSelectionActions();
     }
@@ -946,8 +1437,9 @@ bool LogbookDialog::exportRecordsCsv(const QVector<LogbookEntry> &records,
         fileName += ".csv";
     }
 
-    QFile file(fileName);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    if (!allowOutputPath(fileName)) return false;
+    QSaveFile file(fileName);
+    if (!file.open(QIODevice::WriteOnly)) {
         QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + file.errorString());
         return false;
     }
@@ -958,7 +1450,8 @@ bool LogbookDialog::exportRecordsCsv(const QVector<LogbookEntry> &records,
     out.setCodec("UTF-8");
 #endif
     out << csvForRecords(records);
-    if (file.error() != QFile::NoError) {
+    out.flush();
+    if (out.status() != QTextStream::Ok || !file.commit()) {
         QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + file.errorString());
         return false;
     }
@@ -971,6 +1464,7 @@ bool LogbookDialog::exportRecordsCsv(const QVector<LogbookEntry> &records,
 
 void LogbookDialog::copySelectedRowsCsv()
 {
+    flushSearch();
     const QVector<LogbookEntry> records = selectedRecords();
     if (records.isEmpty()) {
         QMessageBox::information(this, L("Copy selected rows"), L("Select one or more QSO records first."));
@@ -984,6 +1478,7 @@ void LogbookDialog::copySelectedRowsCsv()
 
 void LogbookDialog::copySelectedRowsAdif()
 {
+    flushSearch();
     const QVector<LogbookEntry> records = selectedRecords();
     if (records.isEmpty()) {
         QMessageBox::information(this, L("Copy selected rows"), L("Select one or more QSO records first."));
@@ -997,6 +1492,7 @@ void LogbookDialog::copySelectedRowsAdif()
 
 void LogbookDialog::saveSelectedRowsCsv()
 {
+    flushSearch();
     exportRecordsCsv(selectedRecords(),
                      "Save selected rows as CSV",
                      "MadModem_logbook_selected.csv",
@@ -1031,6 +1527,7 @@ bool LogbookDialog::exportRecords(const QVector<LogbookEntry> &records,
         return false;
     }
 
+    if (!allowOutputPath(fileName)) return false;
     QString error;
     if (!m_logbook->exportRecordsAdif(fileName, exportList, &error)) {
         QMessageBox::warning(this, L(dialogTitle), L("Export failed:") + " " + error);
@@ -1054,7 +1551,7 @@ void LogbookDialog::exportCabrilloWizard()
     if (generated.isEmpty()) return;
     const QString path = QFileDialog::getSaveFileName(this, L("Save Cabrillo log"),
         wizard.suggestedFileName(), L("Cabrillo log (*.log);;All files (*)"));
-    if (path.isEmpty()) return;
+    if (path.isEmpty() || !allowOutputPath(path)) return;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(generated) != generated.size() || !file.commit())
         QMessageBox::warning(this, L("Cabrillo"), file.errorString());
@@ -1083,6 +1580,7 @@ void LogbookDialog::exportSearchResultAdif()
 
 void LogbookDialog::exportSelectedAdif()
 {
+    flushSearch();
     exportRecords(selectedRecords(),
                   "Export selected ADIF",
                   "MadModem_logbook_selected.adi",
@@ -1095,19 +1593,30 @@ void LogbookDialog::deleteSelectedRecords()
         return;
     }
 
+    flushSearch();
     const QVector<LogbookEntry> records = selectedRecords();
     if (records.isEmpty()) {
         QMessageBox::information(this, L("Delete selected QSOs"), L("Select one or more QSO records to delete."));
         return;
     }
 
-    const int answer = QMessageBox::question(
-        this,
+    QStringList preview;
+    for (int index = 0; index < qMin(5, records.size()); ++index) {
+        const auto &entry = records.at(index);
+        preview.append(QStringLiteral("%1  %2  %3  %4")
+            .arg(entry.callsign, entry.utc.toUTC().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")),
+                 entry.band, columnValue(entry, QStringLiteral("MODE"))));
+    }
+    if (records.size() > preview.size()) preview.append(QStringLiteral("…"));
+    QMessageBox confirmation(
+        QMessageBox::Question,
         L("Delete selected QSOs"),
         L("Delete %1 selected QSO record(s) from the logbook?\n\nThis rewrites the ADIF file and cannot be undone from MadModem.").arg(records.size()),
-        QMessageBox::Yes | QMessageBox::No,
-        QMessageBox::No);
-    if (answer != QMessageBox::Yes) {
+        QMessageBox::Yes | QMessageBox::No, this);
+    confirmation.setInformativeText(preview.join(QLatin1Char('\n')));
+    confirmation.setTextFormat(Qt::PlainText);
+    confirmation.setDefaultButton(QMessageBox::No);
+    if (confirmation.exec() != QMessageBox::Yes) {
         return;
     }
 
@@ -1121,7 +1630,7 @@ void LogbookDialog::deleteSelectedRecords()
             QMessageBox::warning(self, self->L("Delete selected QSOs"), self->L("Delete failed:") + " " + error);
             return;
         }
-        self->refreshTable();
+        self->refreshFromStore();
         emit self->logbookChanged();
         QMessageBox::information(self, self->L("Delete selected QSOs"), self->L("Deleted %1 QSO record(s).").arg(removed));
     });
@@ -1136,6 +1645,7 @@ QVector<LogbookEntry> LogbookDialog::chooseOutputRecords(const QString &dialogTi
     }
 
     Q_UNUSED(dialogTitle)
+    flushSearch();
     if(scopeLabel) *scopeLabel=m_outputScope->currentText();
     if(defaultBaseName) *defaultBaseName="MadModem_QSOs";
     return outputRecords();
@@ -1308,6 +1818,7 @@ bool LogbookDialog::printRecordsToPrinter(const QVector<LogbookEntry> &records,
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }
+    if (!allowOutputPath(printer.outputFileName())) return false;
 
     QProgressDialog progress(L("Preparing logbook printout..."), L("Cancel"), 0, 0, this);
     progress.setWindowTitle(L("Print logbook"));
@@ -1346,7 +1857,10 @@ QString LogbookDialog::htmlForStatistics(const QVector<LogbookEntry> &records,
         const QString k = key.trimmed().toUpper();
         if (k == QStringLiteral("CALL")) return entry.callsign;
         if (k == QStringLiteral("BAND")) return entry.band;
-        if (k == QStringLiteral("MODE")) return entry.mode;
+        if (k == QStringLiteral("MODE")) {
+        const QString submode = entry.adifFields.value(QStringLiteral("SUBMODE")).trimmed().toUpper();
+        return submode.isEmpty() ? entry.mode : submode;
+    }
         if (k == QStringLiteral("GRIDSQUARE")) return entry.grid;
         if (k == QStringLiteral("COUNTRY")) return entry.country;
         if (k == QStringLiteral("FREQ")) return entry.freq;
@@ -1556,6 +2070,8 @@ bool LogbookDialog::saveStatisticsToPdf(const QVector<LogbookEntry> &records,
         fileName += QStringLiteral(".pdf");
     }
 
+    if (!allowOutputPath(fileName)) return false;
+
     QPrinter printer(QPrinter::HighResolution);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
     printer.setPageOrientation(QPageLayout::Portrait);
@@ -1624,6 +2140,8 @@ bool LogbookDialog::saveRecordsToPdf(const QVector<LogbookEntry> &records,
     if (!fileName.endsWith(".pdf", Qt::CaseInsensitive)) {
         fileName += ".pdf";
     }
+
+    if (!allowOutputPath(fileName)) return false;
 
     QPrinter printer(QPrinter::HighResolution);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)

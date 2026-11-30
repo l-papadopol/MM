@@ -118,6 +118,9 @@ def main():
     args = parser.parse_args()
     root = args.package.resolve()
     binary = root / 'bin/MadModem'
+    qlog = root / 'bin/qlog-madmodem'
+    if not elf(qlog):
+        raise RuntimeError('Missing the QLog companion in bin/qlog-madmodem')
     if not binary.is_file() or not elf(binary):
         raise RuntimeError('Expected a freshly staged ELF executable in bin/MadModem')
     version = run(args.qmake, '-query', 'QT_VERSION').stdout.strip()
@@ -147,7 +150,7 @@ def main():
             for file in source.rglob('*'):
                 if file.is_file():
                     origins[target / name / file.relative_to(source)] = file
-    seeds = [binary] + [p for p in origins if elf(p)]
+    seeds = [binary, qlog] + [p for p in origins if elf(p)]
     # QSslSocket resolves OpenSSL at runtime, absent from its ELF NEEDED entries.
     cache = run('ldconfig', '-p').stdout
     for library in ('ssl', 'crypto'):
@@ -161,7 +164,7 @@ def main():
     if not list(libdir.glob('libhamlib.so*')):
         raise RuntimeError('Expected shared Hamlib in the Linux release dependency closure')
     # Strip build-machine RPATHs when present; launcher supplies a private path.
-    for file in [binary] + [p for p in origins if elf(p)]:
+    for file in [binary, qlog] + [p for p in origins if elf(p)]:
         dynamic = run('readelf', '-d', file).stdout
         if '(RPATH)' in dynamic or '(RUNPATH)' in dynamic:
             run('patchelf', '--remove-rpath', file)
@@ -188,7 +191,7 @@ exec "$MM_ROOT/bin/MadModem.bin" "$@"
     launcher.chmod(0o755)
     # Verify closure using ONLY the bundled search path, including every plugin.
     env = dict(os.environ, LD_LIBRARY_PATH=str(libdir))
-    for file in [root / 'bin/MadModem.bin'] + [p for p in origins if elf(p)]:
+    for file in [root / 'bin/MadModem.bin', qlog] + [p for p in origins if elf(p)]:
         for name, resolved in dependencies(file, env):
             if not HOST.fullmatch(name) and not resolved.resolve().is_relative_to(root):
                 raise RuntimeError(f'Runtime escapes portable directory: {file}: {name} => {resolved}')
