@@ -67,6 +67,8 @@
 #include <QMainWindow>
 #include <QStackedWidget>
 #include <QSerialPort>
+#include <QDateTime>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <memory>
 #include <QThread>
@@ -273,6 +275,12 @@ private slots:
      * @brief Handles input level updates from AudioEngine.
      */
     void handleAudioLevel(int percent, double db, double rms);
+
+    /**
+     * @brief IC8TEM edition, idea from VU2CPL (JTDX-VU): 10 s without audio
+     * from the sound card while receiving restarts the input once, then warns.
+     */
+    void checkSoundCardAudio();
 
     /**
      * @brief Handles audio startup confirmation.
@@ -791,6 +799,9 @@ private slots:
     // Passive caller queue: direct callers are remembered while another QSO is
     // active, but the existing linear sequencer remains the sole owner of TX.
     void considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, bool blacklistedDecode);
+    int nextFreshFtCaller(qint64 now) const;
+    void pauseFtForBandChange();
+    void stopAndRequeueFtTarget();
     bool activateNextFt8QueuedCaller();
     void removeFt8QueuedCaller(const QString &call);
     void clearFt8CallerQueue(const QString &reason = QString());
@@ -1403,6 +1414,7 @@ private:
     void applyDecodeTableVisualSettings();
     void applyDecodeTableVisualSettings(QTableWidget *table);
 
+    QString rigModeReadbackText(bool &mismatch) const;
     void updateRigControlStatusUi();
     void setupCatRotatorModule();
     void setupCatRotatorSideTab();
@@ -1425,6 +1437,7 @@ private:
     bool isFtFrequencyOnStandardSlot(double frequencyHz, const QString &modeName, const QString &band) const;
     void updateFtBandFrequencyUi();
     void qsyRigToSelectedFtBand();
+    void applyLoggingStation(LogbookEntry &entry) const;
     QString stationCallsign() const;
     QString stationLocator() const;
     bool stationIdentityReady(QString *reason = nullptr) const;
@@ -2299,6 +2312,7 @@ private:
     QVector<Ft8AudioActivity> m_ft8RecentAudioActivity;
     FtStandardMessageSet m_ftStandardMessages;
     double m_lastRigFrequencyHz = 0.0;
+    bool m_rigPttKnown = true;
     bool m_lastRigPttOn = false;
     mm::CatRotatorController *m_catRotatorController = nullptr;
     QWidget *m_tabCatRotator = nullptr;
@@ -2368,11 +2382,17 @@ private:
     int m_activeTextTxLength = 0;
     int m_textTxHighlightedChars = -1;
 
+    qint64 m_ftBandChangedUtcMs = 0;
     bool m_rxRunning = false;
     bool m_rxStartPending = false;
     bool m_rxStopPending = false;
     quint64 m_audioInputRequest = 0;
     std::function<void()> m_audioStopCompletion;
+    // IC8TEM: sound card audio watchdog and the time of the last QSO sent by UDP.
+    QTimer *m_soundCardWatchdog = nullptr;
+    qint64 m_captureRecoveryLastBlock = 0;
+    int m_soundCardWatchdogStage = 0;
+    QDateTime m_lastQsoUdpSentUtc;
     QWidget *m_tabQrz = nullptr;
     QrzLookupPanel *m_qrzLookupPanel = nullptr;
     bool m_txRunning = false;

@@ -378,6 +378,8 @@ bool AudioEngine::startInput(const QString &deviceName, int requestedSampleRate)
     connect(m_inputDevice, &QIODevice::readyRead,
             this, &AudioEngine::readInputData);
 
+    m_inputOpenedNs.store(AudioBlock::steadyNowNs(), std::memory_order_relaxed);
+    m_lastBlockNs.store(0, std::memory_order_relaxed);
     m_running.store(true, std::memory_order_release);
     m_diagnosticReportClock.start();
 
@@ -575,6 +577,7 @@ void AudioEngine::processPendingBytes()
         emitLevel(block.samples);
         block.enqueuedSteadyNs=AudioBlock::steadyNowNs();
         SessionDiagnostics::instance().audio("capture",block);
+        m_lastBlockNs.store(block.enqueuedSteadyNs, std::memory_order_relaxed);
         emit audioBlockReady(block);
         maybeEmitPeriodicDiagnostics();
     }

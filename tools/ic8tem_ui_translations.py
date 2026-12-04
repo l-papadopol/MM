@@ -221,3 +221,45 @@ KEYS.update({
         'TX avbrutt: split-forberedelsen via CAT feilet eller fikk tidsavbrudd.',
         'TX zrušeno: příprava splitu přes CAT selhala nebo vypršel čas.'),
 })
+
+# Common base of the IC8TEM programs, ideas from VU2CPL (JTDX-VU and the macOS
+# port of MSHV): sound card audio watchdog and the QSO UDP status line.
+KEYS.update({
+    'log.sound_card_audio_back': _t('Sound card audio is back.',
+                                    "L'audio della scheda audio è tornato.",
+                                    "L'audio de la carte son est revenu.",
+                                    'Das Audio der Soundkarte ist wieder da.',
+                                    'Lyden fra lydkortet er tilbake.',
+                                    'Zvuk ze zvukové karty je zpět.'),
+    'log.sound_card_audio_restart': _t('No audio from the sound card for 10 s: restarting the audio input.',
+                                       "Nessun audio dalla scheda audio da 10 s: riavvio dell'ingresso audio.",
+                                       "Aucun audio de la carte son depuis 10 s : redémarrage de l'entrée audio.",
+                                       'Seit 10 s kein Audio von der Soundkarte: Der Audioeingang wird neu gestartet.',
+                                       'Ingen lyd fra lydkortet på 10 s: lydinngangen startes på nytt.',
+                                       'Ze zvukové karty 10 s nepřichází zvuk: zvukový vstup se restartuje.'),
+    'log.sound_card_audio_missing': _t('Still no audio from the sound card: check the audio device, its cable and the sound settings of the system.',
+                                       'Ancora nessun audio dalla scheda audio: controlla il dispositivo audio, il suo cavo e le impostazioni audio del sistema.',
+                                       "Toujours aucun audio de la carte son : vérifiez le périphérique audio, son câble et les réglages audio du système.",
+                                       'Immer noch kein Audio von der Soundkarte: Audiogerät, Kabel und die Audioeinstellungen des Systems prüfen.',
+                                       'Fortsatt ingen lyd fra lydkortet: kontroller lydenheten, kabelen og lydinnstillingene i systemet.',
+                                       'Ze zvukové karty stále nepřichází zvuk: zkontrolujte zvukové zařízení, jeho kabel a nastavení zvuku v systému.'),
+    'qso_udp_failed_status': _t('%1 UTC  %2  (last QSO sent by UDP: %3 UTC)',
+                                '%1 UTC  %2  (ultimo QSO inviato via UDP: %3 UTC)',
+                                '%1 UTC  %2  (dernier QSO envoyé par UDP : %3 UTC)',
+                                '%1 UTC  %2  (letztes per UDP gesendetes QSO: %3 UTC)',
+                                '%1 UTC  %2  (siste QSO sendt med UDP: %3 UTC)',
+                                '%1 UTC  %2  (poslední QSO odeslané přes UDP: %3 UTC)'),
+})
+
+KEYS.update({
+    'ft_band_paused': _t('Band changed. FT automation paused.', 'Cambio banda. Automazione FT in pausa.', 'Bande changée. Automatisation FT en pause.', 'Band gewechselt. FT-Automatik pausiert.', 'Bånd endret. FT-automatikk satt på pause.', 'Změna pásma. Automatika FT pozastavena.'),
+    'ft_stop_requeue': _t('Stop and requeue contact', 'Ferma e rimetti in coda', 'Arrêter et remettre en file', 'Stoppen und wieder einreihen', 'Stopp og legg tilbake i køen', 'Zastavit a vrátit do fronty'),
+    'ft_requeue_full': _t('CQ list full. Contact remains active.', 'Lista CQ piena. QSO ancora attivo.', 'Liste CQ pleine. QSO en cours.', 'CQ-Liste voll. QSO bleibt aktiv.', 'CQ-listen er full. QSO fortsetter.', 'Seznam CQ je plný. QSO pokračuje.'),
+    'ft_slots_ago': _t('%1 slots ago', '%1 slot fa', 'Il y a %1 périodes', 'Vor %1 Perioden', 'For %1 perioder siden', 'Před %1 intervaly'),
+    'rig_unknown': _t('Unknown', 'Sconosciuto', 'Inconnu', 'Unbekannt', 'Ukjent', 'Neznámý'),
+    'rig_requested_actual': _t('Requested %1 · Radio %2', 'Richiesto %1 · Radio %2', 'Demandé %1 · Radio %2', 'Soll %1 · Funkgerät %2', 'Ønsket %1 · Radio %2', 'Požadováno %1 · Rádio %2'),
+    'qso_udp_saved_failed': _t('%1 saved in QLog. UDP send to %2:%3 failed: %4', '%1 salvato in QLog. Invio UDP a %2:%3 fallito: %4', '%1 enregistré dans QLog. Échec UDP vers %2:%3 : %4', '%1 in QLog gespeichert. UDP an %2:%3 fehlgeschlagen: %4', '%1 lagret i QLog. UDP til %2:%3 mislyktes: %4', '%1 uložen v QLog. Odeslání UDP na %2:%3 selhalo: %4'),
+    'udp_probe': _t('Send test', 'Invia prova', 'Envoyer un test', 'Test senden', 'Send test', 'Odeslat test'),
+    'udp_probe_sent': _t('Heartbeat sent. Check the receiving logger.', 'Heartbeat inviato. Controlla il logger ricevente.', 'Heartbeat envoyé. Vérifiez le logiciel destinataire.', 'Heartbeat gesendet. Empfang im Logprogramm prüfen.', 'Heartbeat sendt. Kontroller mottakende loggprogram.', 'Heartbeat odeslán. Ověřte příjem v deníku.'),
+    'text.check_for_updates_daily': _t('Check for updates daily', 'Controlla gli aggiornamenti ogni giorno', 'Rechercher les mises à jour chaque jour', 'Täglich nach Updates suchen', 'Se etter oppdateringer daglig', 'Denně kontrolovat aktualizace'),
+})

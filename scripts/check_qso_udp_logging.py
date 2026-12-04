@@ -2,7 +2,7 @@
 """Static architecture guard for outbound QSO UDP logging.
 
 This is part of the consolidated architecture suite, not a separate CTest.
-It protects the important ownership rule: ADIF append succeeds first, then a
+It protects the important ownership rule: QLog commit succeeds first, then a
 best-effort WSJT-X/JTDX notification is emitted. CW/RTTY use the logger
 compatibility bundle (heartbeat + QSO Logged + Logged ADIF); other modes retain
 the established Logged ADIF notification path.
@@ -75,7 +75,7 @@ helper_pos = main.find("void MainWindow::broadcastLoggedQsoUdp(const LogbookEntr
 if helper_pos < 0:
     errors.append("MainWindow UDP broadcast helper is missing")
 else:
-    helper = main[helper_pos:helper_pos + 2400]
+    helper = main[helper_pos:main.index("\n}", helper_pos)]
     if "if (!m_settings.logbookUdpEnabled)" not in helper:
         errors.append("UDP helper does not honor the opt-in setting")
     if "QsoUdpBroadcaster::sendQsoLoggedBundle" not in helper or \
@@ -84,8 +84,10 @@ else:
     if 'normalizedMode == QStringLiteral("CW")' not in helper or \
        'normalizedMode == QStringLiteral("RTTY")' not in helper:
         errors.append("CW and RTTY must both use the contest/text logger compatibility bundle")
-    if 'uiText("qso_udp_failed"' not in helper:
-        errors.append("UDP failure is not reported without undoing local logging")
+    if not all(part in helper for part in ('uiText("qso_udp_saved_failed"', 'appendLog(failed);',
+                                            'statusBar()->showMessage(uiText("qso_udp_failed_status"',
+                                            'm_lastQsoUdpSentUtc.toString')):
+        errors.append("UDP failure must report the saved QSO and last successful send in the status bar")
 
 if errors:
     print("QSO UDP logging guard FAILED:")

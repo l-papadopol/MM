@@ -2,6 +2,9 @@
 #pragma once
 
 #include <QMainWindow>
+#include "data/StationProfile.h"
+class QComboBox;
+class QTabWidget;
 
 class LogbookWidget;
 class StatisticsWidget;
@@ -16,10 +19,12 @@ public:
     explicit LogbookWindow();
     void contactsChanged();
     void refreshAppearance();
+    void applyOperatingDefaults();
     bool hasDraft() const;
 
 signals:
     void stationChanged();
+    void settingsRequested(const QString &page);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -27,7 +32,15 @@ protected:
 private:
     void openOnlineAccounts(bool on4kst = false);
     void downloadLotwCredits();
-    void manageStations();
+    void editStationReferences();
+    void beginDraft();
+    QComboBox *m_mode = nullptr;
+    QLineEdit *m_frequency = nullptr;
+    QTabWidget *m_details = nullptr;
+    QWidget *m_contest = nullptr;
+    bool m_draft = false;
+    StationProfile m_draftStation;
+    QString m_draftRig, m_draftAntenna;
     void addContact();
     QWidget *buildContactEditor();
     QSplitter *m_workspace = nullptr;

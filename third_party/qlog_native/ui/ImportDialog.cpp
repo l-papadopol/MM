@@ -76,7 +76,8 @@ ImportDialog::ImportDialog(QWidget *parent) :
     if (!ui->profileSelect->currentText().isEmpty())
     {
         ui->profileSelect->setCurrentText(StationProfilesManager::instance()->getCurProfile1().profileName);
-        ui->profileCheckBox->setChecked(true);
+        ui->profileCheckBox->setChecked(false);
+        ui->profileSelect->setEnabled(false);
     }
 
     ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("&Import"));

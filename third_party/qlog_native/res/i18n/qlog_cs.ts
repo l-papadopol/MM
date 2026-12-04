@@ -3278,6 +3278,46 @@
             <source>QSO saved</source>
             <translation>QSO uloženo</translation>
         </message>
+        <message>
+            <source>MadModem station settings…</source>
+            <translation>Nastavení stanice MadModem…</translation>
+        </message>
+        <message>
+            <source>Open MadModem settings…</source>
+            <translation>Otevřít nastavení MadModem…</translation>
+        </message>
+        <message>
+            <source>Station award references…</source>
+            <translation>Reference stanice pro diplomy…</translation>
+        </message>
+        <message>
+            <source>Set your callsign in MadModem settings.</source>
+            <translation>Zadejte svou volací značku v nastavení MadModem.</translation>
+        </message>
+        <message>
+            <source>The active station changed. Reopen its references.</source>
+            <translation>Aktivní stanice se změnila. Otevřete její reference znovu.</translation>
+        </message>
+        <message>
+            <source>Close logbook</source>
+            <translation>Zavřít deník</translation>
+        </message>
+        <message>
+            <source>Discard the unsaved QSO?</source>
+            <translation>Zahodit neuložené QSO?</translation>
+        </message>
+        <message>
+            <source>Enter the callsign, mode and frequency or band.</source>
+            <translation>Zadejte volací značku, druh provozu a frekvenci nebo pásmo.</translation>
+        </message>
+        <message>
+            <source>Check the frequency in MHz and its band.</source>
+            <translation>Zkontrolujte frekvenci v MHz a odpovídající pásmo.</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Vymazat</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>

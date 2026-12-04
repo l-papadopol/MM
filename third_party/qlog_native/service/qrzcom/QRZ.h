@@ -24,6 +24,7 @@ public:
 
     DECLARE_SECURE_SERVICE(QRZBase);
 
+    static QString madModemUsername();
     static const QString getUsername();
     static const QString getPasswd(const QString &username);
     static void saveUsernamePassword(const QString&, const QString&);
@@ -58,6 +59,7 @@ private:
     QString queuedCallsign;
     bool incorrectLogin;
     QString lastSeenPassword;
+    QString lastUsername;
     QNetworkReply *currentReply;
     const QString API_URL = "https://xmldata.qrz.com/xml/current/";
 

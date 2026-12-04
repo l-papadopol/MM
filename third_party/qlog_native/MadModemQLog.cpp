@@ -1,5 +1,7 @@
+#include "utils/DialogWheelGuard.h"
 // SPDX-License-Identifier: GPL-3.0-only
 #include "ContactStore.h"
+#include "data/StationProfile.h"
 #include "LogbookWindow.h"
 #include "utils/CockpitTheme.h"
 #include "core/LogDatabase.h"
@@ -155,7 +157,7 @@ LogbookEntry contactFromRecord(const QSqlRecord &row)
     const auto extra = QJsonDocument::fromJson(row.value(QStringLiteral("fields")).toByteArray()).object();
     for (auto it = extra.constBegin(); it != extra.constEnd(); ++it)
         entry.adifFields.insert(it.key().toUpper(), it.value().toVariant().toString());
-    for (const auto *field : {"dxcc", "my_gridsquare", "cqz", "ituz", "stx", "srx", "stx_string",
+    for (const auto *field : {"dxcc", "my_gridsquare", "my_name_intl", "my_city_intl", "my_rig_intl", "my_antenna_intl", "my_pota_ref", "my_sota_ref", "my_wwff_ref", "cqz", "ituz", "stx", "srx", "stx_string",
                               "srx_string", "contest_id", "prop_mode", "sat_name", "qsl_rcvd",
                               "lotw_qsl_rcvd", "eqsl_qsl_rcvd", "cont"}) {
         const auto text = row.value(QLatin1String(field)).toString();
@@ -179,7 +181,7 @@ void fail(QTcpSocket *socket, const QString &error)
 class Snapshot final : public QObject
 {
 public:
-    Snapshot(QTcpSocket *socket, const QString &revision) : QObject(socket), m_socket(socket), m_revision(revision)
+    Snapshot(QTcpSocket *socket, const QJsonObject &summary) : QObject(socket), m_socket(socket), m_summary(summary)
     {
         m_database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"),
                                                QUuid::createUuid().toString(QUuid::WithoutBraces));
@@ -222,7 +224,7 @@ private:
                     if (m_query.lastError().isValid())
                         fail(m_socket, m_query.lastError().text());
                     else
-                        reply(m_socket, {{QStringLiteral("ok"), true}, {QStringLiteral("revision"), m_revision}});
+                        reply(m_socket, m_summary);
                     return;
                 }
                 const auto packet = encode({{QStringLiteral("row"), encodeEntry(contactFromRecord(m_query.record()))}});
@@ -238,7 +240,7 @@ private:
     }
 
     QTcpSocket *m_socket;
-    QString m_revision;
+    QJsonObject m_summary;
     QSqlDatabase m_database;
     QSqlQuery m_query;
     bool m_scheduled = false;
@@ -247,7 +249,7 @@ private:
 
 } // namespace
 
-int QLogStore::append(const LogbookEntry &entry, QString &error, LogbookEntry *committed)
+int QLogStore::append(const LogbookEntry &entry, QString &error, LogbookEntry *committed, const StationProfile *draft)
 {
     const auto id = entry.adifFields.value(QStringLiteral("APP_MADMODEM_QSO_ID"));
     if (entry.callsign.trimmed().isEmpty() || !entry.utc.isValid() || QUuid(id).isNull()) {
@@ -282,7 +284,11 @@ int QLogStore::append(const LogbookEntry &entry, QString &error, LogbookEntry *c
     unsigned long warnings = 0;
     unsigned long errors = 0;
     QSqlRecord inserted;
-    if (reader.runImport(diagnostics, nullptr, &warnings, &errors, nullptr, true,
+    const auto profile = draft ? *draft : StationProfilesManager::instance()->getCurProfile1();
+    const auto grid = entry.adifFields.value(QStringLiteral("MY_GRIDSQUARE"));
+    const bool matches = !profile.callsign.isEmpty() && profile.callsign == entry.stationCallsign &&
+                         (grid.isEmpty() || grid.compare(profile.locator, Qt::CaseInsensitive) == 0);
+    if (reader.runImport(diagnostics, matches ? &profile : nullptr, &warnings, &errors, nullptr, true,
                          committed ? &inserted : nullptr) != 1 || errors) {
         database.rollback();
         error = messages.trimmed();
@@ -362,16 +368,17 @@ int migrateLegacy(QSqlDatabase database, const QString &path, const QString &sta
             database.rollback();
     });
 
-    QSet<QByteArray> existing;
+    QSet<QByteArray> existing, unidentified;
     QSet<QString> existingIds;
     QSqlQuery contacts(QStringLiteral("SELECT callsign, station_callsign, start_time, end_time, "
                                       "band, mode, submode, freq, sat_name, fields FROM contacts"), database);
     while (contacts.next()) {
         const auto entry = contactFromRecord(contacts.record());
-        existing.insert(legacyContactKey(entry));
+        const auto key = legacyContactKey(entry);
+        existing.insert(key);
         const auto id = entry.adifFields.value(QStringLiteral("APP_MADMODEM_QSO_ID"));
-        if (!id.isEmpty())
-            existingIds.insert(id);
+        if (id.isEmpty()) unidentified.insert(key);
+        else existingIds.insert(id);
     }
     if (contacts.lastError().isValid()) {
         error = contacts.lastError().text();
@@ -387,8 +394,13 @@ int migrateLegacy(QSqlDatabase database, const QString &path, const QString &sta
             !grid.isEmpty() && entry.stationCallsign.compare(station, Qt::CaseInsensitive) == 0)
             entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), grid);
         const auto id = entry.adifFields.value(QStringLiteral("APP_MADMODEM_QSO_ID"));
-        if (!existingIds.contains(id) && !existing.contains(legacyContactKey(entry)))
-            pending.append(std::move(entry));
+        const auto key = legacyContactKey(entry);
+        if (id.isEmpty() ? existing.contains(key) : (existingIds.contains(id) || unidentified.contains(key)))
+            continue;
+        existing.insert(key);
+        if (id.isEmpty()) unidentified.insert(key);
+        else existingIds.insert(id);
+        pending.append(std::move(entry));
     }
 
     const qsizetype expected = pending.size();
@@ -431,6 +443,8 @@ int main(int argc, char **argv)
     if (!qEnvironmentVariableIsSet("QT_LOGGING_RULES"))
         QLoggingCategory::setFilterRules(QStringLiteral("qlog.*.debug=false"));
     QApplication app(argc, argv);
+    DialogWheelGuard wheelGuard;
+    app.installEventFilter(&wheelGuard);
     app.setApplicationName(QStringLiteral("QLog-MadModem"));
     app.setOrganizationName(QStringLiteral("MadModem"));
     app.setApplicationVersion(QStringLiteral(VERSION));
@@ -466,7 +480,7 @@ int main(int argc, char **argv)
             theme = nextTheme;
             fontSpec = nextFont;
         }
-        for (const char *key : {"station", "grid"}) {
+        for (const char *key : {"mode", "frequency", "settingsFile", "rig", "antenna"}) {
             if (appearance.contains(QLatin1String(key)))
                 app.setProperty(key, appearance.value(QLatin1String(key)).toString());
         }
@@ -513,6 +527,7 @@ int main(int argc, char **argv)
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [endpoint] { QFile::remove(endpoint); });
 
     QPointer<LogbookWindow> window;
+    QString windowHost, settingsHost, settingsId, settingsPage;
     QTimer idle;
     idle.setSingleShot(true);
     idle.setInterval(60000);
@@ -570,6 +585,16 @@ int main(int argc, char **argv)
                     }
                 } else if (operation == QLatin1String("appearance") || operation == QLatin1String("open")) {
                     const auto appearance = message.value(QStringLiteral("appearance")).toObject();
+                    if (appearance.contains(QStringLiteral("station"))) {
+                        QString error;
+                        if (!StationProfilesManager::instance()->selectMadModemStation(
+                                appearance.value("station").toString().trimmed().toUpper(),
+                                appearance.value("grid").toString().trimmed().toUpper(),
+                                appearance.value("operatorName").toString(), appearance.value("qth").toString(), error)) {
+                            fail(socket, error);
+                            return;
+                        }
+                    }
                     const auto requestedLanguage = appearance.value(QStringLiteral("language")).toString();
                     // Designer widgets are recreated at the next opening to retain an in-progress QSO.
                     auto liveAppearance = appearance;
@@ -583,19 +608,26 @@ int main(int argc, char **argv)
                         reply(socket, {{QStringLiteral("ok"), true}});
                         return;
                     }
-                    if (window && !requestedLanguage.isEmpty() && requestedLanguage != language && !window->hasDraft()) {
+                    if (window && !requestedLanguage.isEmpty() && requestedLanguage != language && !window->hasDraft() && !app.activeModalWidget()) {
                         window->close();
                         delete window.data();
                         applyAppearance(appearance);
                     }
                     if (!window) {
                         window = new LogbookWindow;
+                        QObject::connect(window, &LogbookWindow::settingsRequested, &app, [&](const QString &page) {
+                            settingsHost = windowHost;
+                            settingsId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                            settingsPage = page;
+                        });
                         QTimer::singleShot(0, &references, &LOVDownloader::startUpdates);
                         QTimer::singleShot(0, MembershipQE::instance(), &MembershipQE::updateLists);
                         window->setAttribute(Qt::WA_DeleteOnClose);
                         QObject::connect(window, &QObject::destroyed, &idle, [&idle] { idle.start(); });
                     }
                     window->refreshAppearance();
+                    windowHost = message.value(QStringLiteral("host")).toString();
+                    window->applyOperatingDefaults();
                     if (window->isMinimized())
                         window->showNormal();
                     window->show();
@@ -623,12 +655,21 @@ int main(int argc, char **argv)
                     }
                 } else if (operation == QLatin1String("snapshot")) {
                     const auto current = revision();
+                    QJsonObject summary{{QStringLiteral("ok"), true}, {QStringLiteral("revision"), current}};
+                    if (!settingsId.isEmpty() && !settingsHost.isEmpty() && message.value("host").toString() == settingsHost) {
+                        if (message.value("settingsReceipt").toString() == settingsId)
+                            settingsId.clear();
+                        else {
+                            summary.insert(QStringLiteral("settingsRequest"), settingsId);
+                            summary.insert(QStringLiteral("settingsPage"), settingsPage);
+                        }
+                    }
                     if (current.isEmpty())
                         fail(socket, QStringLiteral("QLog could not read the logbook revision."));
                     else if (message.value(QStringLiteral("revision")).toString() == current)
-                        reply(socket, {{QStringLiteral("ok"), true}, {QStringLiteral("revision"), current}});
+                        reply(socket, summary);
                     else
-                        new Snapshot(socket, current);
+                        new Snapshot(socket, summary);
                 } else {
                     fail(socket, QStringLiteral("Unsupported QLog operation."));
                 }

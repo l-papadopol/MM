@@ -66,7 +66,9 @@ public:
         static StationProfilesManager instance;
         return &instance;
     };
-    void save();
+    bool selectMadModemStation(const QString &call, const QString &grid,
+                              const QString &name, const QString &qth, QString &error);
+    bool storeSelected(const StationProfile &profile, QString &error);
     RuntimeProvider *getRuntimeProvider() const;
     StationProfile findByCallsign(const QString &callsign);
     QList<StationProfile> findMatchingProfiles(const QString &callsign,

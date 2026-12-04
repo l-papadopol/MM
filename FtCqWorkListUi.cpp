@@ -62,6 +62,10 @@ void MainWindow::showFtCqWorkList()
         m_ftCqTable->verticalHeader()->hide();m_ftCqTable->horizontalHeader()->setStretchLastSection(true);layout->addWidget(m_ftCqTable);
         auto *buttons=new QHBoxLayout;
         m_btnFtCqRun=new QPushButton(m_ftCqDialog);m_btnFtCqRun->setObjectName(QStringLiteral("ftCqWorkListRun"));buttons->addWidget(m_btnFtCqRun);
+        auto *requeue = new QPushButton(uiText("ft_stop_requeue", "Stop and requeue contact"), m_ftCqDialog);
+        requeue->setObjectName("ftStopRequeue");
+        buttons->addWidget(requeue);
+        connect(requeue, &QPushButton::clicked, this, &MainWindow::stopAndRequeueFtTarget);
         auto *remove=new QPushButton(uiText("ft_cq_list_remove","Remove selected"),m_ftCqDialog);remove->setObjectName(QStringLiteral("ftCqRemove"));buttons->addWidget(remove);
         auto *clear=new QPushButton(uiText("ft_cq_list_clear","Clear list"),m_ftCqDialog);clear->setObjectName(QStringLiteral("ftCqClear"));buttons->addWidget(clear);layout->addLayout(buttons);
         connect(m_btnFtCqRun,&QPushButton::clicked,this,[this]{
@@ -86,6 +90,10 @@ void MainWindow::refreshFtCqWorkListUi()
     if(m_btnFtCqRun)m_btnFtCqRun->setEnabled(m_ftCqWorkList.running || !m_ftCqWorkList.entries.isEmpty());
     if(m_chkFtCqQueue){m_chkFtCqQueue->setText(uiText("ft_cq_queue_enable","Manage CQ queue"));m_chkFtCqQueue->setToolTip(uiText("ft_cq_queue_tooltip", "Opens the CQ work queue. Use Add selected CQs to queue stations. A double-click always selects a station for immediate TX."));}
     if(m_btnFtCqAdd)m_btnFtCqAdd->setText(uiText("ft_cq_list_add","Add selected CQs"));
+    if (m_ftCqDialog) {
+        if (auto *button = m_ftCqDialog->findChild<QPushButton *>("ftStopRequeue"))
+            button->setEnabled(m_ftSession.qsoActive && !m_ftSession.dxCall.isEmpty());
+    }
     if(!m_ftCqTable)return;
     m_ftCqTable->setHorizontalHeaderLabels({QStringLiteral("#"),uiText("callsign","Callsign"),uiText("locator","Locator"),uiText("frequency","Frequency"),uiText("status","Status")});
     m_ftCqTable->setColumnWidth(0,30);
@@ -122,6 +130,10 @@ void MainWindow::processFtCqWorkList()
     for(int i=0;i<m_ftCqWorkList.entries.size();){
         const auto entry=m_ftCqWorkList.entries[i];
         const auto state=m_ftCqWorkList.availability(entry,now,period);
+        if (entry.keepUntilHeard && state != FtCqWorkList::Availability::Ready) {
+            ++i;
+            continue;
+        }
         if(state==FtCqWorkList::Availability::Wait)break; // Preserve the operator's order.
         m_ftCqWorkList.entries.removeAt(i);
         if(state!=FtCqWorkList::Availability::Ready){appendLog(QStringLiteral("FT CQ list: skipped %1 (%2).").arg(entry.call,state==FtCqWorkList::Availability::Busy?QStringLiteral("directed traffic after CQ"):QStringLiteral("no fresh CQ in one cycle")));continue;}

@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QDesktopServices>
 #include <QUrl>
+#include "../network/QsoUdpBroadcaster.h"
 #include "AppSettingsDialog.h"
 #include <QFormLayout>
 #include "../utils/RuntimeI18n.h"
@@ -69,6 +70,12 @@
 #include <hamlib/rotator.h>
 #endif
 
+namespace {
+QString uiText(const char *key, const char *fallback)
+{
+    return MadModemI18n::translate(QString::fromLatin1(key), QString::fromUtf8(fallback));
+}
+}
 namespace {
 
 QString endpointKey(QString value)
@@ -1289,6 +1296,16 @@ QWidget *AppSettingsDialog::makeLogbookPage()
     m_comboLogbookUdpFormat->addItems({QStringLiteral("CW/RTTY: QSO + ADIF"), QStringLiteral("CW/RTTY: QSO Logged (5)"), QStringLiteral("CW/RTTY: Logged ADIF (12)")});
     m_comboLogbookUdpFormat->setCurrentIndex(m_initialSettings.logbookUdpTextFormat);
     udpGrid->addWidget(m_comboLogbookUdpFormat, 3, 0, 1, 4);
+    auto *probe = new QPushButton(uiText("udp_probe", "Send test"), udpGroup);
+    auto *resultLabel = new QLabel(udpGroup);
+    resultLabel->setWordWrap(true);
+    resultLabel->setTextFormat(Qt::PlainText);
+    udpGrid->addWidget(probe, 4, 0);
+    udpGrid->addWidget(resultLabel, 4, 1, 1, 3);
+    connect(probe, &QPushButton::clicked, this, [this, resultLabel] {
+        const auto result = QsoUdpBroadcaster::sendProbe(m_editLogbookUdpServer->text(), static_cast<quint16>(m_spinLogbookUdpPort->value()));
+        resultLabel->setText(result.ok ? uiText("udp_probe_sent", "Heartbeat sent. Check the receiving logger.") : result.error);
+    });
     auto refreshUdpControls = [this](bool enabled) {
         if (m_comboLogbookUdpFormat) m_comboLogbookUdpFormat->setEnabled(enabled);
         if (m_editLogbookUdpServer != nullptr) m_editLogbookUdpServer->setEnabled(enabled);

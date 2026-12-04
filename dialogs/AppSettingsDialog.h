@@ -84,6 +84,7 @@ public:
 
     AppSettings settings() const { return m_resultSettings; }
     const ContestMacroBank &contestMacros() const { return m_contestMacros; }
+    void setInitialPage(InitialPage page);
     QString selectedLogbookPath() const { return m_selectedLogbookPath; }
     QList<ScheduledQsyEntry> schedulerEntries() const { return m_resultSchedulerEntries; }
 
@@ -125,7 +126,6 @@ private:
     QWidget *makeQrzAccountPage();
     QWidget *makeFtDecoderPage();
     void prepareEmbeddedDialog(QDialog *dialog);
-    void setInitialPage(InitialPage page);
     void updateRotatorEndpointWarning();
     bool rotatorEndpointConflictRequiresConfirmation() const;
     QString L(const QString &source) const;

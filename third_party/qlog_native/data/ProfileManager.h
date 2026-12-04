@@ -221,6 +221,16 @@ public:
         return ret;
     };
 
+protected:
+    void publishSelection(const QString &name)
+    {
+        {
+            QMutexLocker lock(&currProfMutex);
+            currentProfile1 = name;
+        }
+        emit profileChanged(name);
+    }
+
 private:
     QMap<QString, QVariant> profiles;
     QString currentProfile1;

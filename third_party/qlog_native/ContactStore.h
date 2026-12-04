@@ -4,6 +4,9 @@
 #include "logbook/AdifLogbook.h"
 #include <QString>
 
+class StationProfile;
+
 namespace QLogStore {
-int append(const LogbookEntry &entry, QString &error, LogbookEntry *committed = nullptr);
+int append(const LogbookEntry &entry, QString &error, LogbookEntry *committed = nullptr,
+           const StationProfile *draft = nullptr);
 }

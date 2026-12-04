@@ -64,10 +64,17 @@ si avviano dal menu **File** di QLog.
 
 La finestra mostra la tabella e i filtri nativi di QLog con l'inserimento
 dei QSO nel pannello sottostante. Riprende tema, font e lingua da MadModem.
-Il menu **Online and QSL**
+Nominativo, nome, QTH, locatore, radio e antenna provengono dalle impostazioni
+di MM. Dal menu **Registro** puoi aprire le impostazioni di stazione oppure
+modificare i riferimenti per diplomi e attivazioni associati a quel QTH.
+Il registro conserva i dati di stazione acquisiti all’inizio di un QSO
+manuale anche se cambi stazione prima di salvarlo.
+
+Il menu **Servizi online e QSL**
 gestisce HamQTH, QRZ.com, LoTW, eQSL, Club Log, HRDLog.net, Cloudlog e Wavelog.
-**View** apre i pannelli statistiche e ON4KST. Le password e le chiavi API
-sono gestite dal portachiavi del sistema operativo.
+**Vista** apre i pannelli statistiche e ON4KST. QLog riutilizza l’account
+callbook QRZ.com configurato in MM. Le credenziali proprie dei servizi QLog,
+compresa la chiave separata di QRZ Logbook, usano il portachiavi del sistema.
 
 ## Download e installazione
 

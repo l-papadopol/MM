@@ -36,3 +36,7 @@ See `THIRD_PARTY_NOTICES.md`, `docs/provenance/` and the notice/license files pr
 ping duration, Power and SWR window, locator sources, LoTW users, FT call-again,
 worked-before reset, YA-NEC theme and CAT/split improvements. Some features were
 ported from his MSHV-IC8TEM work; see THIRD_PARTY_NOTICES.md for provenance.
+
+**Costantino Cerrotta, IC8TEM**, con idee di **Manoj Kumar R, VU2CPL** —
+aggiornamenti discreti, riconnessione CAT di rete, sorveglianza audio,
+stato UDP e uso della rotella nei dialoghi, adattati per MadModem R15.

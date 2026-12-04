@@ -8,6 +8,7 @@
 #include <QProgressDialog>
 #include <functional>
 class QMenu;
+class QMessageBox;
 class QWidget;
 class QTimer;
 
@@ -31,11 +32,13 @@ private:
     virtual void offer(const QJsonObject& release);
     void download(const QUrl& url, const QString& name, const QByteArray& sha, qint64 size);
     bool launch(const QString& path, const QByteArray& sha);
-    void fail(const QString& message);
+    void scheduleAutomatic(int delayMs = 0);
+    void fail(const QString& message, bool temporary = false);
     QWidget* m_window;
     std::function<bool()> m_idle;
     QNetworkAccessManager m_network;
     QPointer<QProgressDialog> m_progress;
+    QPointer<QMessageBox> m_offerBox; // IC8TEM: offer of an automatic check
     QTimer* m_automaticCheck = nullptr;
     QString m_version, m_directory;
     quint64 m_releaseBuild = 0;

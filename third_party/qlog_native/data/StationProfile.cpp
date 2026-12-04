@@ -1,6 +1,7 @@
 #include "data/StationProfile.h"
 #include "data/StationRuntimeProvider.h"
 #include "data/Gridsquare.h"
+#include "data/Data.h"
 #include "core/debug.h"
 
 #include <QVariant>
@@ -100,65 +101,86 @@ RuntimeProvider *StationProfilesManager::getRuntimeProvider() const
     return statusProvider;
 }
 
-void StationProfilesManager::save()
+bool StationProfilesManager::selectMadModemStation(const QString &call, const QString &grid,
+                                                 const QString &name, const QString &qth, QString &error)
 {
-    FCT_IDENTIFICATION;
-
-    QSqlQuery deleteQuery;
-    QSqlQuery insertQuery;
-
-    if ( ! deleteQuery.prepare("DELETE FROM station_profiles") )
-    {
-        qWarning() << "cannot prepare Delete statement";
-        return;
-    }
-
-    if ( ! insertQuery.prepare("INSERT INTO station_profiles(profile_name, callsign, locator, operator_name, qth_name, iota, sota, sig, sig_info, vucc, wwff, pota, ituz, cqz, dxcc, country, county, operator_callsign, darc_dok) "
-                        "VALUES (:profile_name, :callsign, :locator, :operator_name, :qth_name, :iota, :sota, :sig, :sig_info, :vucc, :wwff, :pota, :ituz, :cqz, :dxcc, :country, :county, :operator_callsign, :darc_dok)") )
-    {
-        qWarning() << "cannot prepare Insert statement";
-        return;
-    }
-
-    if ( deleteQuery.exec() )
-    {
-        const QStringList &keys = profileNameList();
-        for ( const QString &key : keys )
-        {
-            StationProfile stationProfile = getProfile(key);
-
-            insertQuery.bindValue(":profile_name", key);
-            insertQuery.bindValue(":callsign", stationProfile.callsign);
-            insertQuery.bindValue(":locator", stationProfile.locator);
-            insertQuery.bindValue(":operator_name", stationProfile.operatorName);
-            insertQuery.bindValue(":qth_name", stationProfile.qthName);
-            insertQuery.bindValue(":iota", stationProfile.iota);
-            insertQuery.bindValue(":sota", stationProfile.sota);
-            insertQuery.bindValue(":sig", stationProfile.sig);
-            insertQuery.bindValue(":sig_info", stationProfile.sigInfo);
-            insertQuery.bindValue(":vucc", stationProfile.vucc);
-            insertQuery.bindValue(":wwff", stationProfile.wwff);
-            insertQuery.bindValue(":pota", stationProfile.pota);
-            insertQuery.bindValue(":ituz", stationProfile.ituz);
-            insertQuery.bindValue(":cqz", stationProfile.cqz);
-            insertQuery.bindValue(":dxcc", stationProfile.dxcc);
-            insertQuery.bindValue(":country", stationProfile.country);
-            insertQuery.bindValue(":county", stationProfile.county);
-            insertQuery.bindValue(":operator_callsign", stationProfile.operatorCallsign);
-            insertQuery.bindValue(":darc_dok", stationProfile.darcDOK);
-
-            if ( ! insertQuery.exec() )
-            {
-                qInfo() << "Station Profile DB insert error " << insertQuery.lastError().text() << insertQuery.lastQuery();
+    StationProfile station;
+    if (!call.isEmpty()) {
+        auto names = profileNameList();
+        const auto active = getCurProfile1().profileName;
+        if (names.removeOne(active)) names.prepend(active);
+        for (const auto &key : names) {
+            const auto prior = getProfile(key);
+            if (prior.callsign.compare(call, Qt::CaseInsensitive) == 0 &&
+                prior.locator.compare(grid, Qt::CaseInsensitive) == 0) {
+                station = prior;
+                break;
+            }
+        }
+        if (station.profileName.isEmpty()) {
+            const auto base = grid.isEmpty() ? call : call + QStringLiteral(" / ") + grid;
+            station.profileName = base;
+            for (int i = 2; names.contains(station.profileName); ++i)
+                station.profileName = QStringLiteral("%1 (%2)").arg(base).arg(i);
+        }
+        station.callsign = call;
+        station.locator = grid;
+        station.operatorName = name;
+        station.operatorCallsign = call;
+        station.qthName = qth;
+        if (!station.dxcc) {
+            const auto entity = Data::instance()->lookupDxcc(call);
+            if (entity.dxcc) {
+                station.dxcc = entity.dxcc;
+                station.country = entity.country;
+                station.cqz = entity.cqz;
+                station.ituz = entity.ituz;
             }
         }
     }
-    else
-    {
-        qInfo() << "Station Profile DB delete error " << deleteQuery.lastError().text();
-    }
+    return station == getCurProfile1() || storeSelected(station, error);
+}
 
-    saveCurProfile1();
+bool StationProfilesManager::storeSelected(const StationProfile &station, QString &error)
+{
+    auto db = QSqlDatabase::database();
+    if (!db.transaction()) {
+        error = db.lastError().text();
+        return false;
+    }
+    QSqlQuery query(db);
+    bool ok = query.exec(QStringLiteral("UPDATE station_profiles SET selected=NULL WHERE selected=1"));
+    if (ok && !station.profileName.isEmpty()) {
+        const QVariantMap values{
+            {"callsign", station.callsign}, {"locator", station.locator.isEmpty() ? QStringLiteral("") : station.locator},
+            {"operator_name", station.operatorName}, {"operator_callsign", station.operatorCallsign},
+            {"qth_name", station.qthName}, {"iota", station.iota}, {"sota", station.sota},
+            {"sig", station.sig}, {"sig_info", station.sigInfo}, {"vucc", station.vucc},
+            {"wwff", station.wwff}, {"pota", station.pota}, {"ituz", station.ituz},
+            {"cqz", station.cqz}, {"dxcc", station.dxcc}, {"country", station.country},
+            {"county", station.county}, {"darc_dok", station.darcDOK}, {"selected", 1}
+        };
+        QStringList assignments, placeholders;
+        const QStringList keys = values.keys();
+        for (const auto &key : keys) {
+            assignments << key + "=excluded." + key;
+            placeholders << "?";
+        }
+        ok = query.prepare(QStringLiteral("INSERT INTO station_profiles(profile_name,%1) VALUES (?,%2) "
+                                          "ON CONFLICT(profile_name) DO UPDATE SET %3")
+                           .arg(keys.join(','), placeholders.join(','), assignments.join(',')));
+        query.addBindValue(station.profileName);
+        for (const auto &value : values) query.addBindValue(value);
+        ok = ok && query.exec();
+    }
+    if (!ok || !db.commit()) {
+        error = ok ? db.lastError().text() : query.lastError().text();
+        db.rollback();
+        return false;
+    }
+    if (!station.profileName.isEmpty()) addProfile(station.profileName, station);
+    publishSelection(station.profileName);
+    return true;
 }
 
 StationProfile StationProfilesManager::findByCallsign(const QString &callsign)
@@ -166,6 +188,9 @@ StationProfile StationProfilesManager::findByCallsign(const QString &callsign)
     FCT_IDENTIFICATION;
     qCDebug(function_parameters) << callsign;
 
+    const auto active = getCurProfile1();
+    if (!active.callsign.isEmpty() && active.callsign.compare(callsign, Qt::CaseInsensitive) == 0)
+        return active;
     const QStringList &names = profileNameList();
     for ( const QString &name : names )
     {

@@ -10,6 +10,7 @@
 #include <QTcpSocket>
 #include <QProcess>
 #include <QThread>
+#include <QUuid>
 
 namespace {
 
@@ -88,7 +89,7 @@ QJsonObject request(const QString &program, const QJsonObject &message, QString 
 
 } // namespace
 
-QLogBackend::QLogBackend(const QString &program) : m_program(program) {}
+QLogBackend::QLogBackend(const QString &program) : m_program(program), m_hostId(QUuid::createUuid().toString(QUuid::WithoutBraces)) {}
 
 QLogBackend QLogBackend::bundled()
 {
@@ -109,6 +110,7 @@ bool QLogBackend::available() const { return !m_program.isEmpty(); }
 bool QLogBackend::open(const QJsonObject &appearance, QString &error) const
 {
     return !request(m_program, {{QStringLiteral("operation"), QStringLiteral("open")},
+                                  {QStringLiteral("host"), m_hostId},
                                   {QStringLiteral("appearance"), appearance}}, error).isEmpty();
 }
 
@@ -130,16 +132,24 @@ int QLogBackend::migrateLegacy(const QString &path, const QString &station, cons
     return response.isEmpty() ? -1 : response.value(QStringLiteral("count")).toInt();
 }
 
-bool QLogBackend::read(AdifLogbook &snapshot, QString &revision, QString &error) const
+bool QLogBackend::read(AdifLogbook &snapshot, QString &revision, QString &error, QString *settingsPage)
 {
     QVector<LogbookEntry> rows;
     const auto response = request(m_program, {{QStringLiteral("operation"), QStringLiteral("snapshot")},
-                                  {QStringLiteral("revision"), revision}}, error, &rows);
+                                  {QStringLiteral("revision"), revision},
+                                  {QStringLiteral("host"), m_hostId},
+                                  {QStringLiteral("settingsReceipt"), m_settingsReceipt}}, error, &rows);
     if (response.isEmpty()) return false;
     const auto current = response.value(QStringLiteral("revision")).toString();
     if (current.isEmpty()) {
         error = QStringLiteral("QLog did not provide a valid revision.");
         return false;
+    }
+    const auto requestId = response.value(QStringLiteral("settingsRequest")).toString();
+    const auto page = response.value(QStringLiteral("settingsPage")).toString();
+    if (settingsPage && !requestId.isEmpty() && requestId != m_settingsReceipt && (page == "station" || page == "qrz")) {
+        *settingsPage = page;
+        m_settingsReceipt = requestId;
     }
     if (current != revision)
         snapshot.replaceCache(std::move(rows));

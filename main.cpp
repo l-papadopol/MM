@@ -1,3 +1,4 @@
+#include "utils/DialogWheelGuard.h"
 #include "utils/ApplicationIdentity.h"
 #include "runtime/SessionDiagnosticsUiTap.h"
 #include "runtime/SessionDiagnostics.h"
@@ -115,6 +116,8 @@ int main(int argc, char *argv[])
     QSurfaceFormat::setDefaultFormat(glFormat);
 
     QApplication app(argc, argv);
+    DialogWheelGuard wheelGuard;
+    app.installEventFilter(&wheelGuard);
     qRegisterMetaType<AudioBlock>("AudioBlock");
     qRegisterMetaType<QVector<quint8>>("QVector<quint8>");
     qRegisterMetaType<QVector<QPointF>>("QVector<QPointF>");

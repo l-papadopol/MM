@@ -1,4 +1,6 @@
 #include <QNetworkAccessManager>
+#include <QCoreApplication>
+#include <QSettings>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QNetworkRequest>
@@ -22,6 +24,18 @@ const QString QRZBase::CONFIG_USERNAME_API_CONST = "logbookapi";
 const QString QRZCallbook::CALLBOOK_NAME = "qrzcom";
 
 REGISTRATION_SECURE_SERVICE(QRZBase);
+
+static QString madModemAccountValue(const char *key)
+{
+    const auto file = QCoreApplication::instance()->property("settingsFile").toString();
+    if (file.isEmpty()) return {};
+    return QSettings(file, QSettings::IniFormat).value(QLatin1String(key)).toString();
+}
+
+QString QRZBase::madModemUsername()
+{
+    return madModemAccountValue("QRZ/username").trimmed();
+}
 
 const QString QRZBase::getUsername()
 {
@@ -139,6 +153,13 @@ void QRZCallbook::queryCallsign(const QString &callsign)
 
     qCDebug(function_parameters)<< callsign;
 
+    const auto sharedUser = madModemUsername();
+    const auto user = sharedUser.isEmpty() ? getUsername() : sharedUser;
+    if (user != lastUsername) {
+        sessionId.clear();
+        incorrectLogin = false;
+        lastUsername = user;
+    }
     if (sessionId.isEmpty())
     {
         queuedCallsign = callsign;
@@ -192,8 +213,9 @@ void QRZCallbook::authenticate()
 {
     FCT_IDENTIFICATION;
 
-    const QString &username = getUsername();
-    const QString &password = getPasswd(username);
+    const auto sharedUser = madModemUsername();
+    const auto username = sharedUser.isEmpty() ? getUsername() : sharedUser;
+    const auto password = sharedUser.isEmpty() ? getPasswd(username) : madModemAccountValue("QRZ/password");
 
     if ( incorrectLogin && password == lastSeenPassword)
     {

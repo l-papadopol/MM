@@ -3225,6 +3225,46 @@
             <source>QSO saved</source>
             <translation>QSO gespeichert</translation>
         </message>
+        <message>
+            <source>MadModem station settings…</source>
+            <translation>MadModem-Stationseinstellungen…</translation>
+        </message>
+        <message>
+            <source>Open MadModem settings…</source>
+            <translation>MadModem-Einstellungen öffnen…</translation>
+        </message>
+        <message>
+            <source>Station award references…</source>
+            <translation>Stationsreferenzen für Diplome…</translation>
+        </message>
+        <message>
+            <source>Set your callsign in MadModem settings.</source>
+            <translation>Eigenes Rufzeichen in den MadModem-Einstellungen eingeben.</translation>
+        </message>
+        <message>
+            <source>The active station changed. Reopen its references.</source>
+            <translation>Die aktive Station hat sich geändert. Öffnen Sie ihre Referenzen erneut.</translation>
+        </message>
+        <message>
+            <source>Close logbook</source>
+            <translation>Logbuch schließen</translation>
+        </message>
+        <message>
+            <source>Discard the unsaved QSO?</source>
+            <translation>Ungespeichertes QSO verwerfen?</translation>
+        </message>
+        <message>
+            <source>Enter the callsign, mode and frequency or band.</source>
+            <translation>Rufzeichen, Betriebsart und Frequenz oder Band eingeben.</translation>
+        </message>
+        <message>
+            <source>Check the frequency in MHz and its band.</source>
+            <translation>Frequenz in MHz und zugehöriges Band prüfen.</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Zurücksetzen</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>

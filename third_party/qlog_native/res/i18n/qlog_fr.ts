@@ -3395,6 +3395,46 @@ Sous-mode: %2</translation>
             <source>QSO saved</source>
             <translation>QSO enregistré</translation>
         </message>
+        <message>
+            <source>MadModem station settings…</source>
+            <translation>Paramètres de station de MadModem…</translation>
+        </message>
+        <message>
+            <source>Open MadModem settings…</source>
+            <translation>Ouvrir les paramètres de MadModem…</translation>
+        </message>
+        <message>
+            <source>Station award references…</source>
+            <translation>Références de station pour les diplômes…</translation>
+        </message>
+        <message>
+            <source>Set your callsign in MadModem settings.</source>
+            <translation>Renseignez votre indicatif dans les paramètres de MadModem.</translation>
+        </message>
+        <message>
+            <source>The active station changed. Reopen its references.</source>
+            <translation>La station active a changé. Rouvrez ses références.</translation>
+        </message>
+        <message>
+            <source>Close logbook</source>
+            <translation>Fermer le carnet</translation>
+        </message>
+        <message>
+            <source>Discard the unsaved QSO?</source>
+            <translation>Abandonner le QSO non enregistré ?</translation>
+        </message>
+        <message>
+            <source>Enter the callsign, mode and frequency or band.</source>
+            <translation>Indiquez l’indicatif, le mode et la fréquence ou la bande.</translation>
+        </message>
+        <message>
+            <source>Check the frequency in MHz and its band.</source>
+            <translation>Vérifiez la fréquence en MHz et la bande correspondante.</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Réinitialiser</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>

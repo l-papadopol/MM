@@ -133,6 +133,16 @@ QsoUdpBroadcaster::SendResult QsoUdpBroadcaster::sendLoggedAdif(const LogbookEnt
                                                                  quint16 port,
                                                                  const QString &programVersion)
 {
+    return sendDatagram(buildLoggedAdifDatagram(entry, programVersion), serverAddress, port);
+}
+
+QsoUdpBroadcaster::SendResult QsoUdpBroadcaster::sendProbe(const QString &serverAddress, quint16 port)
+{
+    return sendDatagram(buildHeartbeatDatagram(QCoreApplication::applicationVersion()), serverAddress, port);
+}
+
+QsoUdpBroadcaster::SendResult QsoUdpBroadcaster::sendDatagram(const QByteArray &datagram, const QString &serverAddress, quint16 port)
+{
     SendResult result;
     if (port == 0) {
         result.error = QStringLiteral("invalid UDP port");
@@ -142,7 +152,6 @@ QsoUdpBroadcaster::SendResult QsoUdpBroadcaster::sendLoggedAdif(const LogbookEnt
     QHostAddress address;
     if (!resolveAddress(serverAddress, &address, &result.error)) return result;
 
-    const QByteArray datagram = buildLoggedAdifDatagram(entry, programVersion);
     QUdpSocket socket;
     socket.setProxy(QNetworkProxy::NoProxy); // Logger UDP uses the selected IP directly.
     const QHostAddress local(address.protocol() == QAbstractSocket::IPv6Protocol ? QHostAddress::AnyIPv6 : QHostAddress::AnyIPv4);

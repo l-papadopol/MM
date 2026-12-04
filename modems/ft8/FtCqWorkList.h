@@ -12,6 +12,7 @@ public:
         QString call, grid, mode, band;
         Ft8RxDecoder::Decode decode;
         bool confirmed = false;
+        bool keepUntilHeard = false;
         bool checkedSinceIdle = false;
         bool cq = true;
     };

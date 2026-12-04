@@ -27,6 +27,7 @@ public:
 
     void setResetHandler(std::function<void()> handler) { m_resetHandler = std::move(handler); }
     void setChangeHandler(std::function<void()> handler) { m_changeHandler = std::move(handler); }
+    void setSettingsHandler(std::function<void(const QString &)> handler) { m_settingsHandler = std::move(handler); }
     bool usesQLog() const { return m_qlog.available(); }
 
     void openQLog(const QJsonObject &appearance, Completion done) {
@@ -50,7 +51,13 @@ public:
         if (!usesQLog() || busy()) return;
         submit(++m_sequence, [this](AdifLogbook &store, QString &error) {
             const QString previous = m_qlogRevision;
-            if (!m_qlog.read(store, m_qlogRevision, error)) return -1;
+            QString page;
+            if (!m_qlog.read(store, m_qlogRevision, error, &page)) return -1;
+            if (!page.isEmpty()) {
+                QMetaObject::invokeMethod(this, [this, page] {
+                    if (m_settingsHandler) m_settingsHandler(page);
+                }, Qt::QueuedConnection);
+            }
             if (previous == m_qlogRevision) return 0;
             m_indexesValid = false;
             return 1;
@@ -197,7 +204,8 @@ private:
         QTimer::singleShot(0, this, [callbacks] { for (const auto &done : callbacks) done(); });
     }
     static QString ftKey(const LogbookEntry &entry) {
-        return entry.callsign.trimmed().toUpper() + QLatin1Char('|') +
+        return entry.stationCallsign.trimmed().toUpper() + QLatin1Char('|') +
+            entry.callsign.trimmed().toUpper() + QLatin1Char('|') +
             entry.band.trimmed().toUpper() + QLatin1Char('|') + entry.mode.trimmed().toUpper();
     }
     void indexEntry(const LogbookEntry &entry) {
@@ -218,7 +226,8 @@ private:
     std::function<void()> m_changeHandler;
     AdifLogbook *m_mirror;
     AdifLogbook m_store;
-    const QLogBackend m_qlog;
+    QLogBackend m_qlog;
+    std::function<void(const QString &)> m_settingsHandler;
     QString m_qlogRevision;
     quint64 m_sequence = 0;
     int m_pending = 0;

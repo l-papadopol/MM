@@ -1448,9 +1448,25 @@ MainWindow::MainWindow(QWidget *parent)
     }
     m_logbookStore->reload(m_logbook.fileName(), [this](int count, const QString &error) {
         if (count < 0) appendLog(QStringLiteral("Logbook load failed: ") + error);
+        else if (m_logbookStore->usesQLog()) m_logbookStore->updateQLogAppearance(qlogAppearance());
     });
 
     if (m_logbookStore->usesQLog()) {
+        m_logbookStore->setSettingsHandler([this](const QString &page) {
+            const auto target = page == "station" ? AppSettingsDialog::InitialPage::UserQthMacros
+                                                  : AppSettingsDialog::InitialPage::QrzAccount;
+            if (auto *dialog = QApplication::activeModalWidget()) {
+                if (auto *settings = qobject_cast<AppSettingsDialog *>(dialog))
+                    settings->setInitialPage(target);
+                dialog->raise();
+                dialog->activateWindow();
+                return;
+            }
+            if (isMinimized()) showNormal();
+            raise();
+            activateWindow();
+            showAppSettingsDialogPage(target);
+        });
         auto *qlogRefresh = new QTimer(this);
         qlogRefresh->setInterval(2500);
         connect(qlogRefresh, &QTimer::timeout, m_logbookStore, &AsyncLogbook::refreshQLog);
@@ -3184,13 +3200,23 @@ void MainWindow::broadcastLoggedQsoUdp(const LogbookEntry &entry)
     }
 
     if (result.ok) {
+        m_lastQsoUdpSentUtc = QDateTime::currentDateTimeUtc();
         appendLog(uiText("qso_udp_sent", "QSO UDP: %1 sent to %2:%3 (%4 bytes).")
                       .arg(entry.callsign, server, QString::number(port), QString::number(result.bytesWritten)));
         return;
     }
 
-    appendLog(uiText("qso_udp_failed", "QSO UDP: %1 was saved locally, but UDP send to %2:%3 failed: %4")
-                  .arg(entry.callsign, server, QString::number(port), result.error));
+    const QString failed = uiText("qso_udp_saved_failed", "%1 saved in QLog. UDP send to %2:%3 failed: %4")
+                               .arg(entry.callsign, server, QString::number(port), result.error);
+    appendLog(failed);
+    // IC8TEM edition, idea from VU2CPL: the failure also goes to the status
+    // bar, with the time and the last QSO sent, never as a pop-up.
+    const QString lastSent = m_lastQsoUdpSentUtc.isValid()
+        ? m_lastQsoUdpSentUtc.toString(QStringLiteral("HH:mm"))
+        : QStringLiteral("--:--");
+    statusBar()->showMessage(uiText("qso_udp_failed_status", "%1 UTC  %2  (last QSO sent by UDP: %3 UTC)")
+                                 .arg(QDateTime::currentDateTimeUtc().toString(QStringLiteral("HH:mm")), failed, lastSent),
+                             60000);
 }
 
 
@@ -3234,8 +3260,7 @@ bool MainWindow::addQsoToLogFromForm(QsoFormWidgets *form)
     entry.utc = QDateTime::currentDateTimeUtc();
     entry.utcEnd = entry.utc;
     entry.adifFields.insert(QStringLiteral("APP_MADMODEM_QSO_ID"), QUuid::createUuid().toString(QUuid::WithoutBraces));
-    entry.stationCallsign = stationCallsign();
-    entry.operatorCall = stationCallsign();
+    applyLoggingStation(entry);
     if (m_lastRigFrequencyHz > 0.0) entry.freq = QString::number(m_lastRigFrequencyHz / 1.0e6, 'f', 6);
 
     if (entry.callsign.isEmpty()) {
@@ -9735,6 +9760,7 @@ void MainWindow::setupProcessingConnections()
                 this, [this](const QString &modeName) {
                     m_lastRigModeName = modeName.trimmed().toUpper();
                     updateRigControlStatusUi();
+                    updateFtBandFrequencyUi();
                     appendLog(m_lastRigModeName.isEmpty()
                                   ? QStringLiteral("CAT mode: unavailable")
                                   : QStringLiteral("CAT mode: %1").arg(m_lastRigModeName));
@@ -9760,8 +9786,21 @@ void MainWindow::setupProcessingConnections()
                     appendLog(QStringLiteral("CAT: ") + status);
                 },
                 Qt::QueuedConnection);
+        connect(m_rigController, &HamlibController::networkLinkLost, this, [this] {
+            m_lastRigModeName.clear();
+            if (Ft8Mode::isFamilyMode(ui->cmbMode->currentText()) &&
+                (m_txRunning || m_ft8PendingTxArmed || m_ftSession.qsoActive || m_ftSession.cqRepeatActive ||
+                 m_ftCqWorkList.running || canCollectFt8FullAutoCqs())) stopFt8Shell();
+            updateRigControlStatusUi();
+        }, Qt::QueuedConnection);
+        connect(m_rigController, &HamlibController::pttReadback, this, [this](bool known, bool on) {
+            m_rigPttKnown = known;
+            if (known) m_lastRigPttOn = on;
+            updateRigControlStatusUi();
+        }, Qt::QueuedConnection);
         connect(m_rigController, &HamlibController::pttChanged,
                 this, [this](bool enabled) {
+                    m_rigPttKnown = true;
                     m_lastRigPttOn = enabled;
                     updateRigControlStatusUi();
                     appendLog(enabled ? QStringLiteral("PTT: ON") : QStringLiteral("PTT: OFF"));
@@ -11303,8 +11342,7 @@ void MainWindow::setupUiConnections()
     if (m_cmbFt8Band != nullptr) {
         connect(m_cmbFt8Band, QOverload<int>::of(&QComboBox::currentIndexChanged),
                 this, [this](int) {
-                    m_ftCqWorkList.clear(); m_ft8FullAutoCqCandidates.clear(); m_ft8AutoCqBusySlots.clear(); refreshFtCqWorkListUi();
-                    clearFt8DecodeList();
+                    pauseFtForBandChange();
                     applyFt8Settings();
                     qsyRigToSelectedFtBand();
                     updateFtBandFrequencyUi();
@@ -11369,6 +11407,10 @@ void MainWindow::setupUiConnections()
                 this, &MainWindow::startFt8TxShell);
     }
     if (m_btnFt8Stop != nullptr) {
+        auto *requeue = new QAction(uiText("ft_stop_requeue", "Stop and requeue contact"), m_btnFt8Stop);
+        m_btnFt8Stop->addAction(requeue);
+        m_btnFt8Stop->setContextMenuPolicy(Qt::ActionsContextMenu);
+        connect(requeue, &QAction::triggered, this, &MainWindow::stopAndRequeueFtTarget);
         connect(m_btnFt8Stop, &QPushButton::clicked,
                 this, &MainWindow::stopFt8Shell);
     }
@@ -11484,6 +11526,13 @@ void MainWindow::setupUiConnections()
     connect(m_audioEngine, &AudioEngine::levelChanged,
             this, &MainWindow::handleAudioLevel);
 
+    // IC8TEM edition, idea from VU2CPL (JTDX-VU): sound card audio watchdog.
+    m_soundCardWatchdog = new QTimer(this);
+    m_soundCardWatchdog->setInterval(2000);
+    connect(m_soundCardWatchdog, &QTimer::timeout,
+            this, &MainWindow::checkSoundCardAudio);
+    m_soundCardWatchdog->start();
+
     connect(m_audioEngine, &AudioEngine::inputRequestFinished, this,
             [this](quint64 request, bool starting, bool success) {
                 if (request != m_audioInputRequest || m_shutdownInProgress) return;
@@ -11491,7 +11540,16 @@ void MainWindow::setupUiConnections()
                 m_rxStopPending = false;
                 if (starting) {
                     if (success) handleAudioStarted();
-                    else { setReceiverRunning(false); appendLog("RX start failed."); }
+                    else {
+                        setReceiverRunning(false);
+                        appendLog("RX start failed.");
+                        if (m_soundCardWatchdogStage == 1) {
+                            m_soundCardWatchdogStage = 2;
+                            const QString message = uiText("log.sound_card_audio_missing", "Still no audio from the sound card: check the audio device, its cable and the sound settings of the system.");
+                            appendLog(message);
+                            statusBar()->showMessage(message);
+                        }
+                    }
                 } else {
                     auto completion = std::move(m_audioStopCompletion);
                     m_audioStopCompletion = {};
@@ -12080,6 +12138,21 @@ void MainWindow::applyPersistentSettingsToRuntime(const AppSettings *previousSet
 }
 
 
+QString MainWindow::rigModeReadbackText(bool &mismatch) const
+{
+    const QString mode = ui->cmbMode->currentText();
+    const bool digital = Ft8Mode::isFamilyMode(mode) || Msk144Mode::isMode(mode) || Q65Mode::isFamilyMode(mode);
+    const QString target = digital && m_settings.hamlibTxAudioRoute == "data_pkt" ? QStringLiteral("USB-D") :
+        digital && m_settings.hamlibTxAudioRoute == "usb" ? QStringLiteral("USB") : QString();
+    const QString actual = m_rigCatConnected ? m_lastRigModeName : QString();
+    const bool equivalent = actual == target || (target == "USB-D" &&
+        QStringList{"PKTUSB","DIGU","DATA-U","USBD","USBD1","USBD2","USBD3"}.contains(actual));
+    mismatch = !target.isEmpty() && !actual.isEmpty() && !equivalent;
+    if (!target.isEmpty()) return uiText("rig_requested_actual", "Requested %1 · Radio %2")
+        .arg(target, actual.isEmpty() ? uiText("rig_unknown", "Unknown") : actual);
+    return actual.isEmpty() ? QString() : QStringLiteral("RX: ") + actual;
+}
+
 void MainWindow::updateRigControlStatusUi()
 {
     const bool hamlibBuilt = HamlibController::isCompiledWithHamlib();
@@ -12115,7 +12188,10 @@ void MainWindow::updateRigControlStatusUi()
         if (!band.isEmpty()) {
             text += QStringLiteral("  ") + uiText("band", "Band") + QStringLiteral(": ") + band;
         }
-        if (!m_lastRigModeName.isEmpty()) text += QStringLiteral("  RX: ") + m_lastRigModeName;
+        bool mismatch = false;
+        const QString modeText = rigModeReadbackText(mismatch);
+        if (!modeText.isEmpty()) text += QStringLiteral("  ") + modeText;
+        MadModemUi::setSemanticRole(m_lblRigFrequency, mismatch ? QStringLiteral("warning") : QString());
         if (m_lastRigFilterWidthHz > 0) text += QStringLiteral(" / %1%2 Hz")
             .arg(m_lastRigFilterSource == 1 ? QStringLiteral("~") : QString())
             .arg(m_lastRigFilterWidthHz);
@@ -12131,13 +12207,36 @@ void MainWindow::updateRigControlStatusUi()
             pttText = uiText("rig_ptt_serial_or_none", "PTT: serial RTS / none");
         } else {
             pttText = uiText("rig_ptt", "PTT") + QStringLiteral(": ") +
-                      (m_lastRigPttOn ? uiText("on", "ON") : uiText("off", "OFF"));
+                      (!m_rigPttKnown ? uiText("rig_unknown", "Unknown") : m_lastRigPttOn ? uiText("on", "ON") : uiText("off", "OFF"));
         }
         m_lblRigPttStatus->setText(pttText);
         m_lblRigPttStatus->setStyleSheet(QStringLiteral("font-weight: 500;"));
         MadModemUi::setSemanticRole(m_lblRigPttStatus,
                                     m_lastRigPttOn ? QStringLiteral("negative")
                                                    : QStringLiteral("positive"));
+    }
+}
+
+void MainWindow::pauseFtForBandChange()
+{
+    if (!ui || !ui->cmbMode || !Ft8Mode::isFamilyMode(ui->cmbMode->currentText())) return;
+    m_ftBandChangedUtcMs = QDateTime::currentMSecsSinceEpoch();
+    m_ftPendingAutoQsoByKey.clear();
+    const bool operating = m_ftSession.qsoActive || m_ftSession.cqRepeatActive || m_txRunning ||
+        m_ft8PendingTxArmed || m_txPreparationPending || m_ftTxWorkerRunning || m_hasDeferredFt8TxPlan ||
+        m_ftCqWorkList.running || (m_chkFt8FullAutoQso && m_chkFt8FullAutoQso->isChecked()) ||
+        (m_chkFt8CqRepeat && m_chkFt8CqRepeat->isChecked());
+    if (operating) stopFt8Shell();
+    m_ftCqWorkList.clear();
+    m_ft8FullAutoCqCandidates.clear();
+    m_ft8AutoCqBusySlots.clear();
+    clearFt8CallerQueue();
+    clearFt8DecodeList();
+    refreshFtCqWorkListUi();
+    if (operating) {
+        const QString message = uiText("ft_band_paused", "Band changed. FT automation paused.");
+        appendLog(message);
+        statusBar()->showMessage(message, 10000);
     }
 }
 
@@ -12160,6 +12259,10 @@ void MainWindow::handleRigFrequencyChanged(double frequencyHz)
     }
 
     const QString band = ftBandFromFrequencyHz(frequencyHz);
+    // The CAT worker filters the temporary TX readback during split/Fake It.
+    const bool differsFromSelection = m_cmbFt8Band && m_cmbFt8Band->currentText() != band;
+    const bool crossedBoundary = previousFrequencyHz <= 0 || band != ftBandFromFrequencyHz(previousFrequencyHz);
+    if (differsFromSelection && crossedBoundary) pauseFtForBandChange();
     bool ftBandChanged = false;
     if (!band.isEmpty()) {
         if (m_cmbFt8Band != nullptr && m_cmbFt8Band->currentText() != band) {
@@ -12196,6 +12299,7 @@ void MainWindow::handleRigStatusChanged(const QString &status)
 {
     Q_UNUSED(status)
     updateRigControlStatusUi();
+    updateFtBandFrequencyUi();
     updateRttyContestBandFromCat();
 }
 
@@ -12366,10 +12470,9 @@ void MainWindow::updateFtBandFrequencyUi()
     const QString modeName = (ui != nullptr && ui->cmbMode != nullptr) ? ui->cmbMode->currentText() : QStringLiteral("FT8");
     const QString band = m_cmbFt8Band->currentText();
     const double standard = ftStandardFrequencyHz(modeName, band);
-    const bool haveCat = m_lastRigFrequencyHz > 0.0;
+    const bool haveCat = m_rigCatConnected && m_lastRigFrequencyHz > 0.0;
     if (m_ft8RxDecoder) {
-        const bool connected = m_rigController && m_rigController->isConnected();
-        m_ft8RxDecoder->setRadioFrequencyHz(connected ? m_lastRigFrequencyHz : standard);
+        m_ft8RxDecoder->setRadioFrequencyHz(m_rigCatConnected && haveCat ? m_lastRigFrequencyHz : standard);
     }
     const bool onSlot = haveCat && isFtFrequencyOnStandardSlot(m_lastRigFrequencyHz, modeName, band);
 
@@ -12382,10 +12485,15 @@ void MainWindow::updateFtBandFrequencyUi()
                 text += QStringLiteral(" — ") + uiText("off_ft_standard_frequency", "off standard FT frequency");
             }
         }
+        bool mismatch = false;
+        if (m_settings.hamlibCatEnabled) {
+            const QString readback = rigModeReadbackText(mismatch);
+            if (!readback.isEmpty()) text += QStringLiteral("  ") + readback;
+        }
         m_lblFt8BandStatus->setText(text);
         m_lblFt8BandStatus->setStyleSheet(QStringLiteral("font-weight: 500;"));
         MadModemUi::setSemanticRole(m_lblFt8BandStatus,
-                                    onSlot || !haveCat ? QStringLiteral("positive")
+                                    mismatch ? QStringLiteral("warning") : onSlot || !haveCat ? QStringLiteral("positive")
                                                       : QStringLiteral("negative"));
     }
     m_cmbFt8Band->setStyleSheet(haveCat && !onSlot ? QStringLiteral("font-weight: 500;") : QString());
@@ -12801,6 +12909,7 @@ void MainWindow::applyScheduledQsy(const ScheduledQsyEntry &entry)
     if (Ft8Mode::isFamilyMode(targetMode) && m_cmbFt8Band != nullptr && !entry.band.isEmpty()) {
         const int idx = m_cmbFt8Band->findText(entry.band, Qt::MatchFixedString);
         if (idx >= 0) {
+            if (idx != m_cmbFt8Band->currentIndex()) pauseFtForBandChange();
             const QSignalBlocker block(m_cmbFt8Band);
             m_cmbFt8Band->setCurrentIndex(idx);
             m_settings.ft8Band = entry.band;
@@ -17459,7 +17568,7 @@ bool MainWindow::canStartFt8FullAutoQsoNow() const
         m_pendingFt8TxPlan.tune || m_pendingFt8PttKeyed) {
         return false;
     }
-    if (m_chkFt8CallerQueue != nullptr && m_chkFt8CallerQueue->isChecked() && !m_ft8CallerQueue.isEmpty()) {
+    if (m_chkFt8CallerQueue != nullptr && m_chkFt8CallerQueue->isChecked() && nextFreshFtCaller(QDateTime::currentMSecsSinceEpoch()) >= 0) {
         // Direct callers already waiting in the explicit FIFO always have
         // priority over answering a new generic CQ in Evil/Auto QSO mode.
         return false;
@@ -17573,6 +17682,7 @@ Ft8FullAutoCqCandidate MainWindow::buildFt8FullAutoCqCandidate(const Ft8RxDecode
 
 bool MainWindow::queueFt8FullAutoCqCandidate(const Ft8RxDecoder::Decode &decode, const QVariantMap &logbookStatus)
 {
+    if (!m_offlineAnalysisActive && decode.slotStartUtcMs > 0 && decode.slotStartUtcMs < m_ftBandChangedUtcMs) return false;
     // Collection survives an active QSO; only dispatch needs an idle transmitter.
     if (!canCollectFt8FullAutoCqs()) return false;
     auto candidate = buildFt8FullAutoCqCandidate(decode, logbookStatus);
@@ -17897,6 +18007,27 @@ void MainWindow::updateFt8SessionQueueUi()
             .arg(m_ft8CallerQueue.size()));
 }
 
+void MainWindow::stopAndRequeueFtTarget()
+{
+    if (!m_ftSession.qsoActive || m_ftSession.dxCall.isEmpty()) return;
+    FtCqWorkList::Entry entry;
+    entry.call = m_ftSession.dxCall.trimmed().toUpper();
+    entry.grid = m_ftSession.dxGrid;
+    entry.keepUntilHeard = true;
+    entry.mode = ui->cmbMode->currentText().trimmed().toUpper();
+    entry.band = m_settings.ft8Band.trimmed().toLower();
+    auto existing = std::find_if(m_ftCqWorkList.entries.begin(), m_ftCqWorkList.entries.end(),
+        [&](const FtCqWorkList::Entry &other) { return other.call == entry.call; });
+    if (existing != m_ftCqWorkList.entries.end()) *existing = entry;
+    else if (!m_ftCqWorkList.add(entry)) {
+        statusBar()->showMessage(uiText("ft_requeue_full", "CQ list full. Contact remains active."), 8000);
+        return;
+    }
+    stopFt8Shell();
+    m_ftCqWorkList.requireFreshCheck();
+    showFtCqWorkList();
+}
+
 void MainWindow::showFt8CallerQueue()
 {
     if(!m_ft8CallerDialog){
@@ -17911,6 +18042,11 @@ void MainWindow::showFt8CallerQueue()
         layout->addWidget(m_ft8CallerEmpty);
         m_ft8CallerTable=new QTableWidget(m_ft8CallerDialog);
         m_ft8CallerTable->setObjectName(QStringLiteral("ftCallerQueueTable"));
+        auto *ageTimer = new QTimer(m_ft8CallerDialog);
+        connect(ageTimer, &QTimer::timeout, this, [this] {
+            if (m_ft8CallerDialog->isVisible()) refreshFt8CallerQueueUi();
+        });
+        ageTimer->start(1000);
         m_ft8CallerTable->setColumnCount(6);
         m_ft8CallerTable->setSortingEnabled(false);
         m_ft8CallerTable->setHorizontalHeaderLabels({QStringLiteral("#"),uiText("callsign","Callsign"),uiText("locator","Locator"),QStringLiteral("dB"),QStringLiteral("Hz"),uiText("ft_callers_seen","Last heard UTC")});
@@ -17946,7 +18082,7 @@ void MainWindow::refreshFt8CallerQueueUi()
     for(auto *item:m_ft8CallerTable->selectedItems())selected.insert(item->data(Qt::UserRole).toString());
     const QSignalBlocker block(m_ft8CallerTable);m_ft8CallerTable->setRowCount(m_ft8CallerQueue.size());
     for(int row=0;row<m_ft8CallerQueue.size();++row){const auto &caller=m_ft8CallerQueue[row];
-        const QStringList values{QString::number(row+1),caller.call,caller.grid,QString::number(caller.latestDecode.snrDb),QString::number(caller.latestDecode.frequencyHz),caller.lastSeenUtc.toUTC().toString(QStringLiteral("HH:mm:ss"))};
+        const QStringList values{QString::number(row+1),caller.call,caller.grid,QString::number(caller.latestDecode.snrDb),QString::number(caller.latestDecode.frequencyHz),caller.lastSeenUtc.toUTC().toString(QStringLiteral("HH:mm:ss")) + QStringLiteral(" · ") + uiText("ft_slots_ago", "%1 slots ago").arg(qMax<qint64>(qint64{0}, QDateTime::currentMSecsSinceEpoch() - caller.latestDecode.slotStartUtcMs) / Ft8Mode::profileForMode(ui->cmbMode->currentText()).slotMs)};
         for(int col=0;col<values.size();++col){auto *item=new QTableWidgetItem(values[col]);item->setData(Qt::UserRole,caller.call);m_ft8CallerTable->setItem(row,col,item);if(selected.contains(caller.call))item->setSelected(true);}
     }
     if(m_ft8CallerEmpty)m_ft8CallerEmpty->setVisible(m_ft8CallerQueue.isEmpty());
@@ -18029,6 +18165,7 @@ void MainWindow::considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, b
         if (!FtDecodedText::callMatches(queued.call, call)) {
             continue;
         }
+        if (decode.slotStartUtcMs < queued.latestDecode.slotStartUtcMs) return;
         queued.latestDecode = decode;
         if (!parsed.grid.trimmed().isEmpty() && !FtDecodedText::isAckLikeGridTrap(parsed.grid)) {
             queued.grid = parsed.grid.left(4).toUpper();
@@ -18064,6 +18201,17 @@ void MainWindow::considerFt8CallerForQueue(const Ft8RxDecoder::Decode &decode, b
                   .arg(decode.frequencyHz));
 }
 
+int MainWindow::nextFreshFtCaller(qint64 now) const
+{
+    const int period = Ft8Mode::profileForMode(ui->cmbMode->currentText()).slotMs;
+    for (int i = 0; i < m_ft8CallerQueue.size(); ++i) {
+        const auto &caller = m_ft8CallerQueue.at(i);
+        const qint64 age = now - caller.latestDecode.slotStartUtcMs;
+        if (age >= 0 && age <= 2 * period + 1000 && !isFtCallBlacklisted(caller.call)) return i;
+    }
+    return -1;
+}
+
 bool MainWindow::activateNextFt8QueuedCaller()
 {
     if (m_chkFt8CallerQueue == nullptr || !m_chkFt8CallerQueue->isChecked() ||
@@ -18094,8 +18242,9 @@ bool MainWindow::activateNextFt8QueuedCaller()
         return false;
     }
 
-    const Ft8QueuedCaller queued = m_ft8CallerQueue.first();
-    m_ft8CallerQueue.removeAt(0);
+    const int next = nextFreshFtCaller(now.toMSecsSinceEpoch());
+    if (next < 0) return false;
+    const Ft8QueuedCaller queued = m_ft8CallerQueue.takeAt(next);
     updateFt8SessionQueueUi();
 
     // A queued caller is activated through the same single sequencer used by a
@@ -18120,6 +18269,7 @@ bool MainWindow::activateNextFt8QueuedCaller()
 
 void MainWindow::processFt8SequencerDecode(const Ft8RxDecoder::Decode &decode)
 {
+    if (!m_offlineAnalysisActive && decode.slotStartUtcMs > 0 && decode.slotStartUtcMs < m_ftBandChangedUtcMs) return;
     if (m_ft8OperatorStopLatched) {
         return;
     }
@@ -18475,10 +18625,8 @@ void MainWindow::autoLogFt8Qso(const QString &reason)
 
     LogbookEntry entry;
     entry.callsign = AdifLogbook::normalizeCallsign(m_ftSession.dxCall);
-    entry.stationCallsign = stationCallsign();
-    entry.operatorCall = stationCallsign();
+    applyLoggingStation(entry);
     entry.adifFields.insert(QStringLiteral("APP_MADMODEM_QSO_ID"), QUuid::createUuid().toString(QUuid::WithoutBraces));
-    entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), stationLocator());
     entry.rstSent = m_ftSession.reportSent.isEmpty() ? QStringLiteral("-10") : cleanFt8Report(m_ftSession.reportSent);
     entry.rstReceived = m_ftSession.reportReceived.isEmpty() ? QStringLiteral("-10") : cleanFt8Report(m_ftSession.reportReceived);
     entry.band = (m_cmbFt8Band != nullptr) ? m_cmbFt8Band->currentText().trimmed().toLower() : m_settings.ft8Band.toLower();
@@ -18523,7 +18671,7 @@ void MainWindow::finishAutoLogFt8Qso(const LogbookEntry &entry, const QString &r
     Q_UNUSED(reason)
     Q_UNUSED(logbookStatus)
     if (!m_logbookStore || entry.callsign.isEmpty()) return;
-    const QString key = entry.callsign + QLatin1Char('|') + entry.band + QLatin1Char('|') +
+    const QString key = entry.stationCallsign + QLatin1Char('|') + entry.callsign + QLatin1Char('|') + entry.band + QLatin1Char('|') +
         entry.mode + QLatin1Char('|') + QString::number(entry.utc.toMSecsSinceEpoch());
     if (m_pendingFtLogKeys.contains(key)) return;
     const bool currentSession = AdifLogbook::normalizeCallsign(m_ftSession.dxCall) == entry.callsign &&
@@ -19459,6 +19607,7 @@ void MainWindow::handleFt8DecodeBatchFinished(qint64 slotStartUtcMs, const QStri
 
 void MainWindow::handleFt8DecodeReady(const Ft8RxDecoder::Decode &decode)
 {
+    if (!m_offlineAnalysisActive && decode.slotStartUtcMs > 0 && decode.slotStartUtcMs < m_ftBandChangedUtcMs) return;
     SessionDiagnostics::instance().record("rx.message.delivery",{{"mode","FT"},{"message",decode.message},{"snr",decode.snrDb},{"frequency",decode.frequencyHz}});
     if (m_locatorSources != nullptr && !m_offlineAnalysisActive) m_locatorSources->addRx(decode.message); // IC8TEM
     if (m_ft8DecodeBatchActive && !m_ft8UiBatchApplying) {
@@ -23029,6 +23178,7 @@ void MainWindow::showAppSettingsDialogPage(AppSettingsDialog::InitialPage page)
 
     loadFt8SettingsToUi();
     applyPersistentSettingsToRuntime(&oldSettings);
+    if (qlogActive) m_logbookStore->updateQLogAppearance(qlogAppearance());
     refreshTextMacroButtons();
     refreshFt8StandardMessages();
     updateBandSchedulerTabForMode(ui != nullptr && ui->cmbMode != nullptr ? ui->cmbMode->currentText() : QString());
@@ -23239,19 +23389,39 @@ void MainWindow::updateSstvTxPreparedImage()
 
 
 
+void MainWindow::applyLoggingStation(LogbookEntry &entry) const
+{
+    entry.stationCallsign = stationCallsign();
+    entry.operatorCall = entry.stationCallsign;
+    entry.adifFields.insert(QStringLiteral("MY_GRIDSQUARE"), stationLocator());
+    entry.adifFields.insert(QStringLiteral("MY_NAME_INTL"), m_settings.textMyName.trimmed());
+    entry.adifFields.insert(QStringLiteral("MY_CITY_INTL"), m_settings.textMyQth.trimmed());
+    entry.adifFields.insert(QStringLiteral("MY_RIG_INTL"), m_settings.textRig.trimmed());
+    entry.adifFields.insert(QStringLiteral("MY_ANTENNA_INTL"), m_settings.textAntenna.trimmed());
+}
+
 QJsonObject MainWindow::qlogAppearance() const
 {
     return {{QStringLiteral("theme"), MadModemUi::activeThemeKey()},
             {QStringLiteral("language"), m_uiLanguageCode},
             {QStringLiteral("font"), QApplication::font().toString()},
             {QStringLiteral("station"), stationCallsign()},
-            {QStringLiteral("grid"), stationLocator()}};
+            {QStringLiteral("grid"), stationLocator()},
+            {QStringLiteral("operatorName"), m_settings.textMyName.trimmed()},
+            {QStringLiteral("qth"), m_settings.textMyQth.trimmed()},
+            {QStringLiteral("rig"), m_settings.textRig.trimmed()},
+            {QStringLiteral("antenna"), m_settings.textAntenna.trimmed()},
+            {QStringLiteral("settingsFile"), AppSettings::settingsFilePath()}};
 }
 
 void MainWindow::showLogbookDialog()
 {
     if (m_logbookStore && m_logbookStore->usesQLog()) {
-        m_logbookStore->openQLog(qlogAppearance(), [this](int result, const QString &error) {
+        auto context = qlogAppearance();
+        context.insert(QStringLiteral("mode"), currentAdifMode());
+        context.insert(QStringLiteral("frequency"), m_rigController && m_rigController->isConnected() && m_lastRigFrequencyHz > 0.0
+                       ? QString::number(m_lastRigFrequencyHz / 1e6, 'f', 6) : QString());
+        m_logbookStore->openQLog(context, [this](int result, const QString &error) {
             if (result < 0) {
                 QMessageBox::warning(this, uiText("logbook", "Logbook"), error);
             }
@@ -23340,7 +23510,8 @@ void MainWindow::showAboutMadModem()
         "<p><b>Contributor:</b> Costantino Cerrotta, IC8TEM<br>"
         "Noise blanker, MSK144 carrier notch and ping duration, power/SWR/ALC, "
         "locator sources, LoTW users, FT call-again, log reset, YA-NEC theme "
-        "and CAT/split improvements, including features ported from MSHV-IC8TEM.</p>"
+        "and CAT/split improvements, including features ported from MSHV-IC8TEM.<br>"
+        "Station recovery and UI contributions by IC8TEM, with ideas from Manoj Kumar R, VU2CPL.</p>"
         "<p>See <tt>LICENSE.md</tt> and "
         "<tt>THIRD_PARTY_NOTICES.md</tt> for full legal notices.</p>"));
     outer->addWidget(body, 1);
@@ -24089,6 +24260,44 @@ void MainWindow::handleAudioLevel(int percent, double db, double rms)
     }
     if (m_lblVuMeterDb != nullptr) {
         m_lblVuMeterDb->setText(dbText);
+    }
+}
+
+void MainWindow::checkSoundCardAudio()
+{
+    if (!m_rxRunning || m_rxStartPending || m_rxStopPending || m_txRunning || m_txPreparationPending ||
+        m_pendingFt8PttPrearmed || m_offlineAnalysisActive || m_shutdownInProgress || !m_audioEngine ||
+        !m_audioEngine->isRunning()) return;
+    const qint64 lastBlock = m_audioEngine->lastBlockNs();
+    const qint64 since = qMax(lastBlock, m_audioEngine->inputOpenedNs());
+    if (since <= 0) return;
+    if (AudioBlock::steadyNowNs() - since < 10000000000LL) {
+        if (m_soundCardWatchdogStage && lastBlock > m_captureRecoveryLastBlock) {
+            m_soundCardWatchdogStage = 0;
+            const QString back = uiText("log.sound_card_audio_back", "Sound card audio is back.");
+            appendLog(back);
+            statusBar()->showMessage(back, 10000);
+        }
+        return;
+    }
+    if (m_soundCardWatchdogStage == 0) {
+        m_captureRecoveryLastBlock = lastBlock;
+        m_soundCardWatchdogStage = 1;
+        const QString restart = uiText("log.sound_card_audio_restart",
+                                       "No audio from the sound card for 10 s: restarting the audio input.");
+        appendLog(restart);
+        statusBar()->showMessage(restart, 10000);
+        requestAudioInputStop([this] {
+            if (!m_shutdownInProgress && !m_txRunning && !m_txPreparationPending && !m_offlineAnalysisActive) startRx();
+        });
+        return;
+    }
+    if (m_soundCardWatchdogStage == 1) {
+        m_soundCardWatchdogStage = 2;
+        const QString warning = uiText("log.sound_card_audio_missing",
+                                       "Still no audio from the sound card: check the audio device, its cable and the sound settings of the system.");
+        appendLog(warning);
+        statusBar()->showMessage(warning);
     }
 }
 

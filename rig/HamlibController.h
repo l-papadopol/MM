@@ -107,6 +107,8 @@ signals:
     void modeChanged(const QString &modeName);
     // source: 0 unavailable, 1 backend-reported (may be nominal), 2 direct CAT.
     void receiverFilterChanged(const QString &modeName, int widthHz, int source);
+    void networkLinkLost();
+    void pttReadback(bool known, bool on);
     void pttChanged(bool enabled);
     /** Po in W, Po as 0..1, SWR (1 = 1:1), ALC 0..1; NaN when not available. */
     void metersChanged(double watts, double powerFraction, double swr, double alc);
@@ -145,6 +147,19 @@ private:
 
     bool m_cwPortSuspended = false;
     bool m_cwReconnect = false;
+    // IC8TEM edition, idea from VU2CPL (JTDX-VU): a network CAT link (rigctld,
+    // FLRig or a LAN radio written as host:port) that is lost, or not there
+    // yet, is opened again every 5 s with one status message.
+    void trackNetworkRead(bool success);
+    bool m_recoverPtt = false;
+    bool m_verifyRelease = false;
+    bool networkEndpoint() const;
+    void startReconnect(bool lost);
+    void tryReconnect();
+    QTimer *m_reconnectTimer = nullptr;
+    int m_reconnectAttempts = 0;
+    int m_pollFailures = 0;
+    bool m_quietReconnect = false;
     Config m_config;
     QTimer *m_pollTimer = nullptr;
     QTimer *m_meterTimer = nullptr;

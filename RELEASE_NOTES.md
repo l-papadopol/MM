@@ -3,6 +3,31 @@
 Questa versione integra i contributi di **Costantino Cerrotta, IC8TEM** nel
 progetto MadModem di **Lucian-Ioan Papadopol, IZ6NNH**.
 
+### Revisione R15
+
+In FT8 e FT4 il cambio di banda da MM o dal CAT mette in pausa l’automazione
+e cancella il TX preparato e le code della banda precedente. La coda chiamanti
+mostra l’età in slot e dà precedenza alle chiamate dirette recenti. Nella lista
+CQ, o dal menu contestuale di STOP, «Ferma e rimetti in coda» conserva il
+corrispondente fino a un nuovo CQ. Per ripartire usare Avvia lista.
+
+Il CAT di rete ritenta la connessione ogni cinque secondi e rilegge lo stato
+della radio. Il pannello CAT mostra il modo richiesto e quello ricevuto.
+Dopo dieci secondi senza blocchi audio in RX, MM tenta un riavvio dell’ingresso.
+Le impostazioni includono una prova UDP mediante heartbeat e la protezione
+della rotella nei dialoghi. Il controllo automatico degli aggiornamenti è
+giornaliero e mostra una proposta non modale.
+
+### Revisione R14
+
+Il registro usa la stazione attiva di MadModem. Dal menu Registro si apre
+la pagina Utente / QTH / Macro di MM. Un QSO manuale conserva la stazione
+con cui è iniziata la compilazione. Il successivo usa la nuova stazione.
+Il registro propone il modo corrente e, con CAT collegato, la frequenza
+letta dalla radio quando si apre la finestra. Il comando contest apre i
+campi di scambio. Cabrillo propone il QTH attivo anche se più profili
+hanno lo stesso nominativo.
+
 ### Revisione R13
 
 QLog importa automaticamente il registro ADIF della versione precedente

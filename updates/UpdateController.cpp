@@ -7,6 +7,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QEvent>
@@ -71,6 +72,13 @@ bool assetUrl(const QUrl& url) {
     return url.scheme() == "https" && url.host() == "github.com" && url.userInfo().isEmpty() &&
            url.path().startsWith(QStringLiteral("/" MADMODEM_UPDATE_REPOSITORY "/releases/download/"));
 }
+// IC8TEM edition, ideas from VU2CPL (JTDX-VU and the macOS port of MSHV):
+// a build made outside the release workflow (build number 0) never checks by
+// itself, and an automatic check that cannot reach GitHub stays silent and
+// tries again after one hour.
+bool developmentBuild() { return QStringLiteral(MADMODEM_BUILD_NUMBER).toULongLong() == 0; }
+constexpr int dailyMs = 24 * 60 * 60 * 1000;
+constexpr int automaticRetryMs = 60 * 60 * 1000;
 }
 UpdateController::UpdateController(QWidget* window, QMenu* help, std::function<bool()> idle)
     : QObject(window), m_window(window), m_idle(std::move(idle)), m_network(this) {
@@ -85,26 +93,37 @@ UpdateController::UpdateController(QWidget* window, QMenu* help, std::function<b
     action->setObjectName("checkForUpdatesAction");
     action->setProperty("i18nSourceText", "Check for updates…");
     connect(action, &QAction::triggered, this, [this] { check(true); });
-    auto* automatic = help->addAction(uiText("text.check_for_updates_at_startup", "Check for updates at startup"));
+    auto* automatic = help->addAction(uiText("text.check_for_updates_daily", "Check for updates daily"));
     automatic->setObjectName("automaticUpdatesAction");
-    automatic->setProperty("i18nSourceText", "Check for updates at startup");
+    automatic->setProperty("i18nSourceText", "Check for updates daily");
     automatic->setCheckable(true);
     QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
     automatic->setChecked(settings.value("Updates/checkAtStartup", true).toBool());
     connect(automatic, &QAction::toggled, this, [this](bool enabled) {
         QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
         settings.setValue("Updates/checkAtStartup", enabled);
-        if (enabled) m_automaticCheck->start(8000);
+        if (enabled && !developmentBuild()) scheduleAutomatic();
         else m_automaticCheck->stop();
     });
-    if (automatic->isChecked() && QCoreApplication::arguments().size() == 1) m_automaticCheck->start(8000);
+    if (automatic->isChecked() && QCoreApplication::arguments().size() == 1 && !developmentBuild()) scheduleAutomatic();
 }
+void UpdateController::scheduleAutomatic(int delayMs)
+{
+    QSettings settings(AppSettings::settingsFilePath(), QSettings::IniFormat);
+    if (developmentBuild() || m_cancelled || !settings.value("Updates/checkAtStartup", true).toBool()) return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (delayMs > 0) settings.setValue("Updates/nextCheckUtcMs", now + delayMs);
+    else delayMs = int(qBound<qint64>(qint64{8000}, settings.value("Updates/nextCheckUtcMs").toLongLong() - now, qint64{dailyMs}));
+    m_automaticCheck->start(delayMs);
+}
+
 bool UpdateController::eventFilter(QObject* watched, QEvent* event) {
     if (watched == m_window && event->type() == QEvent::Close) {
         // Shutdown may pump events while audio/logbook workers finish. Do not
         // offer an update or display a download error during that interval.
         m_cancelled = true;
         m_automaticCheck->stop();
+        if (m_offerBox) m_offerBox->close();
         for (auto* reply : m_network.findChildren<QNetworkReply*>()) reply->abort();
         if (m_progress) {
             disconnect(m_progress, nullptr, this, nullptr);
@@ -207,7 +226,11 @@ QJsonObject UpdateController::selectAsset(const QJsonObject& release, const QStr
     return {};
 }
 void UpdateController::check(bool manual) {
-    if (m_busy) return;
+    if (m_busy) {
+        if (!manual) scheduleAutomatic(30000);
+        if (manual && m_offerBox) { m_offerBox->raise(); m_offerBox->activateWindow(); }
+        return;
+    }
     m_manual = manual; m_cancelled = false;
     m_automaticCheck->stop();
     if (!m_idle()) {
@@ -232,6 +255,8 @@ void UpdateController::fetchReleasePage(int page) {
             if (page >= 50) { fail(uiText("update_history_limit", "The release history is too large to finish checking. Open the releases page.")); return; }
             fetchReleasePage(page + 1); return;
         }
+        QSettings(AppSettings::settingsFilePath(), QSettings::IniFormat).setValue("Updates/lastCheckUtcMs", QDateTime::currentMSecsSinceEpoch());
+        scheduleAutomatic(dailyMs);
         const auto identity = releaseIdentity(m_newestRelease);
         m_releaseBuild = identity.build;
         const quint64 localBuild = QStringLiteral(MADMODEM_BUILD_NUMBER).toULongLong();
@@ -256,7 +281,7 @@ void UpdateController::fetch(const QUrl& url, qint64 maximum, std::function<void
     auto* reply = m_network.get(request);
     auto data = std::make_shared<QByteArray>();
     auto* timer = new QTimer(reply); timer->setSingleShot(true); timer->start(20000);
-    connect(timer, &QTimer::timeout, reply, &QNetworkReply::abort);
+    connect(timer, &QTimer::timeout, reply, [reply] { reply->setProperty("mmTimedOut", true); reply->abort(); });
     connect(reply, &QNetworkReply::readyRead, this, [reply, data, maximum] {
         data->append(reply->readAll()); if (data->size() > maximum) reply->abort();
     });
@@ -266,7 +291,17 @@ void UpdateController::fetch(const QUrl& url, qint64 maximum, std::function<void
                         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
         reply->deleteLater();
         if (m_cancelled) { m_busy = false; return; }
-        if (!ok) { fail(uiText("update_network", "Could not retrieve the update. Check the connection and try again from Help.")); return; }
+        if (!ok) {
+            const int http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto error = reply->error();
+            const bool temporary = reply->property("mmTimedOut").toBool() || http == 408 || http == 429 ||
+                (http == 403 && reply->rawHeader("X-RateLimit-Remaining") == "0") || http >= 500 ||
+                (!http && (error == QNetworkReply::TimeoutError || error == QNetworkReply::TemporaryNetworkFailureError ||
+                 error == QNetworkReply::HostNotFoundError || error == QNetworkReply::ConnectionRefusedError ||
+                 error == QNetworkReply::RemoteHostClosedError));
+            fail(uiText("update_network", "Could not retrieve the update. Check the connection and try again from Help."), temporary);
+            return;
+        }
         done(*data);
     });
 }
@@ -299,21 +334,41 @@ void UpdateController::offer(const QJsonObject& release) {
     QString message = uiText("update_offer", "MadModem %1 is available. Download the update?\n\nCurrent version: %2\nPackage: %3").arg(versionLabel(m_version, m_releaseBuild), versionLabel(QStringLiteral(MADMODEM_VERSION_STRING), QStringLiteral(MADMODEM_BUILD_NUMBER).toULongLong()), name);
     if (release.value("prerelease").toBool()) message += "\n\n" + uiText("update_prerelease", "This is a pre-release.");
     message += "\n\n" + (m_managed ? uiText("update_installer_info", "After verification, you can close MM and start the installer. Settings and logbooks are preserved; the installer may request license acceptance or system permission.") : uiText("update_portable_info", "The portable copy will remain portable. After confirmation MM closes, a full backup is kept beside the program folder, the package is replaced and MM restarts."));
-    if (QMessageBox::question(m_window, "MadModem", message, QMessageBox::Yes|QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) { m_busy = false; return; }
-    if (m_cancelled || !m_idle()) { m_busy = false; return; }
-    m_manual = true;
-    fetch(sumsUrl, 1024*1024, [this, url, name, size](const QByteArray& bytes) {
-        QByteArray sha;
-        for (const auto& line : bytes.split('\n')) {
-            const auto match = QRegularExpression("^([a-fA-F0-9]{64}) [ *](.+)$").match(QString::fromUtf8(line).trimmed());
-            if (match.hasMatch() && match.captured(2) == name) {
-                if (!sha.isEmpty()) { fail(uiText("update_invalid", "Invalid release information.")); return; }
-                sha = match.captured(1).toLatin1().toLower();
+    auto proceed = [this, url, sumsUrl, name, size] {
+        if (m_cancelled || !m_idle()) { m_busy = false; return; }
+        m_manual = true;
+        fetch(sumsUrl, 1024*1024, [this, url, name, size](const QByteArray& bytes) {
+            QByteArray sha;
+            for (const auto& line : bytes.split('\n')) {
+                const auto match = QRegularExpression("^([a-fA-F0-9]{64}) [ *](.+)$").match(QString::fromUtf8(line).trimmed());
+                if (match.hasMatch() && match.captured(2) == name) {
+                    if (!sha.isEmpty()) { fail(uiText("update_invalid", "Invalid release information.")); return; }
+                    sha = match.captured(1).toLatin1().toLower();
+                }
             }
-        }
-        if (sha.isEmpty()) { fail(uiText("update_checksum_missing", "The release has no checksum for this package. Update cancelled.")); return; }
-        download(url, name, sha, size);
+            if (sha.isEmpty()) { fail(uiText("update_checksum_missing", "The release has no checksum for this package. Update cancelled.")); return; }
+            download(url, name, sha, size);
+        });
+    };
+    if (m_manual) {
+        if (QMessageBox::question(m_window, "MadModem", message, QMessageBox::Yes|QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) { m_busy = false; return; }
+        proceed();
+        return;
+    }
+    // IC8TEM edition, idea from VU2CPL: the offer of an automatic check does
+    // not take the keyboard from the operator and Enter never accepts it.
+    auto* box = new QMessageBox(QMessageBox::Question, "MadModem", message, QMessageBox::Yes|QMessageBox::No, m_window);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setAttribute(Qt::WA_ShowWithoutActivating);
+    box->setWindowModality(Qt::NonModal);
+    box->setDefaultButton(QMessageBox::No);
+    box->setEscapeButton(QMessageBox::No);
+    connect(box, &QDialog::finished, this, [this, box, proceed](int) {
+        if (box->clickedButton() == box->button(QMessageBox::Yes)) proceed();
+        else m_busy = false;
     });
+    m_offerBox = box;
+    box->show();
 }
 void UpdateController::download(const QUrl& url, const QString& name, const QByteArray& sha, qint64 size) {
     m_directory = MadModemInstallation::writableLocation(QStandardPaths::CacheLocation) + "/updates/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -356,9 +411,10 @@ void UpdateController::download(const QUrl& url, const QString& name, const QByt
         else fail(uiText("update_launch_failed", "Could not start the updater. The current installation is unchanged.") + "\n" + path);
     });
 }
-void UpdateController::fail(const QString& message) {
+void UpdateController::fail(const QString& message, bool temporary) {
     m_busy = false;
     if (m_manual && !m_cancelled) QMessageBox::warning(m_window, "MadModem", message);
+    if (!m_cancelled) scheduleAutomatic(temporary && !m_manual ? automaticRetryMs : dailyMs);
 }
 bool UpdateController::launch(const QString& path, const QByteArray& sha) {
     const QString appDir = QCoreApplication::applicationDirPath();

@@ -64,6 +64,8 @@ public:
     /**
      * @brief Returns true when audio capture is running.
      */
+    qint64 inputOpenedNs() const { return m_inputOpenedNs.load(std::memory_order_relaxed); }
+    qint64 lastBlockNs() const { return m_lastBlockNs.load(std::memory_order_relaxed); }
     bool isRunning() const;
 
     /**
@@ -195,6 +197,7 @@ private:
     std::mutex m_inputRequestMutex;
     InputRequest m_pendingInputRequest;
     bool m_inputRequestScheduled = false;
+    std::atomic<qint64> m_inputOpenedNs{0}, m_lastBlockNs{0};
     std::atomic<bool> m_running{false};
 };
 

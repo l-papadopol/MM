@@ -6,6 +6,7 @@
 #include "../utils/SerialPortEndpoint.h"
 
 #include <QByteArray>
+#include <QRegularExpression>
 #include <QTcpSocket>
 #include <QThread>
 #include <QtGlobal>
@@ -138,6 +139,11 @@ HamlibController::HamlibController(QObject *parent)
     m_pollTimer->setSingleShot(false);
     connect(m_pollTimer, &QTimer::timeout,
             this, &HamlibController::pollNow);
+    m_reconnectTimer = new QTimer(this);
+    m_reconnectTimer->setSingleShot(true);
+    m_reconnectTimer->setInterval(5000);
+    connect(m_reconnectTimer, &QTimer::timeout,
+            this, &HamlibController::tryReconnect);
     setStatus(QStringLiteral("CAT disabled"));
 }
 
@@ -373,6 +379,8 @@ void HamlibController::configure(const Config &config)
     const bool alreadyConnected = isConnected();
     if (m_config.catEnabled) {
         connectRig();
+        if (!isConnected() && networkEndpoint() && !m_config.readOnlyTest && !m_reconnectTimer->isActive())
+            startReconnect(false);
         if (alreadyConnected && isConnected() && previousRoute != m_config.txAudioRoute) {
             setDigitalReceiveMode(m_digitalReceiveMode);
         }
@@ -459,6 +467,7 @@ bool HamlibController::connectRig()
 
     updateHamlibDiagnostics();
 
+    if (m_reconnectTimer->isActive()) return false;
     RIG *rig = rig_init(static_cast<rig_model_t>(m_config.rigModel));
     if (rig == nullptr) {
         emitError(QStringLiteral("Hamlib rig_init failed for model %1.").arg(m_config.rigModel));
@@ -580,8 +589,13 @@ bool HamlibController::connectRig()
         return false;
     }
 
+    // A cached frequency can still succeed between failed network polls.
+    // Read the actual backend for each scheduled LAN poll, including PTT
+    // confirmation after reconnect; serial backends keep their own cache.
+    if (networkEndpoint() && !m_config.readOnlyTest) rig_set_cache_timeout_ms(rig, HAMLIB_CACHE_ALL, 0);
     m_rig = rig;
-    m_rxModeSyncPending = m_digitalReceiveMode;
+    m_rxModeSyncPending = m_digitalReceiveMode && !m_recoverPtt;
+    if (m_meterPolling) setMeterPolling(true);
     setStatus(QStringLiteral("CAT connected"));
     reportPowerCapabilities();
 
@@ -745,7 +759,14 @@ void HamlibController::readRfPower()
 
 bool HamlibController::disconnectRig()
 {
+    m_recoverPtt = false;
+    m_verifyRelease = false;
     SessionDiagnostics::instance().record("cat.disconnectRig",{});
+    if (m_reconnectTimer != nullptr) {
+        m_reconnectTimer->stop();
+    }
+    m_reconnectAttempts = 0;
+    m_pollFailures = 0;
     if (m_pollTimer != nullptr) {
         m_pollTimer->stop();
     }
@@ -830,9 +851,34 @@ void HamlibController::pollNow()
         return;
     }
 
+#ifdef MADMODEM_WITH_HAMLIB
+    if (m_rig && m_recoverPtt) {
+        auto *rig = static_cast<RIG *>(m_rig);
+        ptt_t ptt = RIG_PTT_OFF;
+        const bool known = rig->caps->get_ptt && rig_get_ptt(rig, RIG_VFO_CURR, &ptt) == RIG_OK;
+        const bool on = known && ptt != RIG_PTT_OFF;
+        emit pttReadback(known, on);
+        if (on || (!known && m_verifyRelease)) {
+            m_verifyRelease = true;
+            setStatus(QStringLiteral("CAT waiting for PTT OFF readback"));
+            freq_t observed = 0;
+            trackNetworkRead(rig_get_freq(rig, RIG_VFO_CURR, &observed) == RIG_OK && observed > 0);
+            return;
+        }
+        m_verifyRelease = false;
+        m_recoverPtt = false;
+        m_lastPtt = false;
+    }
+#endif
     // Split/Fake-It temporarily changes a CAT frequency for TX. Never publish
     // that transient value as the station RX frequency or band selection.
     if (m_ftSplitTxActive || m_lastPtt) {
+#ifdef MADMODEM_WITH_HAMLIB
+        if (m_rig && networkEndpoint()) {
+            freq_t observed = 0;
+            trackNetworkRead(rig_get_freq(static_cast<RIG *>(m_rig), RIG_VFO_CURR, &observed) == RIG_OK && observed > 0);
+        }
+#endif
         return;
     }
 
@@ -871,6 +917,8 @@ void HamlibController::pollNow()
         freqRet = rig_get_freq(rig, RIG_VFO_CURR, &freq);
     }
 
+    trackNetworkRead(freqRet == RIG_OK && freq > 0.0);
+    if (!m_rig) return;
     if (freqRet == RIG_OK && freq > 0.0) {
         const double hz = static_cast<double>(freq);
         if (qAbs(hz - m_lastFrequencyHz) >= 1.0) {
@@ -1055,6 +1103,7 @@ bool HamlibController::setFrequencyHz(double frequencyHz)
 
 bool HamlibController::beginFtSplitTx(const QString &operation, int rfShiftHz)
 {
+    if (m_verifyRelease) return false;
     SessionDiagnostics::instance().record("cat.beginFtSplitTx",{{"operation",operation},{"shift_hz",rfShiftHz}});
     const QString op = operation.trimmed().toLower();
     if (op != QStringLiteral("rig") && op != QStringLiteral("fake_it")) {
@@ -1375,6 +1424,7 @@ bool HamlibController::endFtSplitTx()
 bool HamlibController::setPtt(bool enabled)
 {
     updateHamlibDiagnostics();
+    if (enabled && m_verifyRelease) return false;
     SessionDiagnostics::instance().record("cat.setPtt",{{"enabled",enabled}});
     if (isHamRadioDeluxeModel(m_config.rigModel)) {
         return setHrdPtt(enabled);
@@ -2113,6 +2163,10 @@ int HamlibController::hrdFindButton(const QStringList &patterns) const
 void HamlibController::setStatus(const QString &status)
 {
     SessionDiagnostics::instance().record("cat.setStatus",{{"message",status}});
+    // IC8TEM: a failed reconnection attempt keeps the reconnection status.
+    if (m_quietReconnect && !status.startsWith(QLatin1String("CAT connected"))) {
+        return;
+    }
     if (m_lastStatus == status) {
         return;
     }
@@ -2123,5 +2177,68 @@ void HamlibController::setStatus(const QString &status)
 void HamlibController::emitError(const QString &message)
 {
     SessionDiagnostics::instance().record("cat.emitError",{{"message",message}});
+    if (m_quietReconnect) {
+        return;
+    }
     emit errorOccurred(message);
+}
+
+// ---------------------------------------------------------------- IC8TEM network CAT reconnection
+// Idea from VU2CPL (JTDX-VU): the link is opened again every 5 s, with one
+// status line and one log line a minute, until it is back or CAT is changed.
+
+bool HamlibController::networkEndpoint() const
+{
+    if (isHamRadioDeluxeModel(m_config.rigModel)) {
+        return false; // HRD already reconnects at every poll.
+    }
+    static const QRegularExpression endpoint(
+        QStringLiteral("^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9._-]+):[0-9]{1,5}$"));
+    return endpoint.match(m_config.rigPath.trimmed()).hasMatch();
+}
+
+void HamlibController::trackNetworkRead(bool success)
+{
+    if (success) {
+        m_pollFailures = 0;
+        return;
+    }
+    if (m_config.readOnlyTest || !networkEndpoint() || ++m_pollFailures < 3) return;
+    const bool mayBeKeyed = m_lastPtt || m_ftSplitTxActive || m_verifyRelease;
+    const bool released = disconnectRig();
+    m_verifyRelease = mayBeKeyed || !released;
+    emit pttReadback(false, false);
+    emit networkLinkLost();
+    startReconnect(true);
+}
+
+void HamlibController::startReconnect(bool lost)
+{
+    m_recoverPtt = true;
+    m_pollFailures = 0;
+    m_reconnectAttempts = 0;
+    emitError(lost ? QStringLiteral("CAT network link lost (%1): reconnecting every 5 s.").arg(m_config.rigPath.trimmed())
+                   : QStringLiteral("CAT network link not available (%1): trying again every 5 s.").arg(m_config.rigPath.trimmed()));
+    setStatus(QStringLiteral("CAT network link down: reconnecting every 5 s"));
+    m_reconnectTimer->start();
+}
+
+void HamlibController::tryReconnect()
+{
+    if (!m_config.catEnabled || m_config.readOnlyTest || m_cwPortSuspended || isConnected()) {
+        return;
+    }
+    ++m_reconnectAttempts;
+    m_quietReconnect = true;
+    const bool connected = connectRig();
+    m_quietReconnect = false;
+    if (connected) {
+        m_reconnectAttempts = 0;
+        return;
+    }
+    if (m_reconnectAttempts % 12 == 0) {
+        emitError(QStringLiteral("CAT network link still down after %1 attempts: trying again every 5 s.")
+                      .arg(m_reconnectAttempts));
+    }
+    m_reconnectTimer->start();
 }

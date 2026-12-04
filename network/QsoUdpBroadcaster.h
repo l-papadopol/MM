@@ -43,6 +43,7 @@ public:
     static QByteArray buildQsoLoggedDatagram(const LogbookEntry &entry,
                                              const SendContext &context);
 
+    static SendResult sendProbe(const QString &serverAddress, quint16 port);
     static SendResult sendLoggedAdif(const LogbookEntry &entry,
                                      const QString &serverAddress,
                                      quint16 port,
@@ -60,6 +61,7 @@ public:
                                           const QString &programVersion = QString());
 
 private:
+    static SendResult sendDatagram(const QByteArray &datagram, const QString &serverAddress, quint16 port);
     static QString buildAdifFile(const LogbookEntry &entry, const QString &programVersion);
 };
 

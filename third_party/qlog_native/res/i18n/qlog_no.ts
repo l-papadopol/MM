@@ -357,6 +357,46 @@
             <source>QSO saved</source>
             <translation>QSO lagret</translation>
         </message>
+        <message>
+            <source>MadModem station settings…</source>
+            <translation>Stasjonsinnstillinger i MadModem…</translation>
+        </message>
+        <message>
+            <source>Open MadModem settings…</source>
+            <translation>Åpne MadModem-innstillingene…</translation>
+        </message>
+        <message>
+            <source>Station award references…</source>
+            <translation>Stasjonens diplomreferanser…</translation>
+        </message>
+        <message>
+            <source>Set your callsign in MadModem settings.</source>
+            <translation>Angi ditt kallesignal i MadModem-innstillingene.</translation>
+        </message>
+        <message>
+            <source>The active station changed. Reopen its references.</source>
+            <translation>Aktiv stasjon er endret. Åpne referansene på nytt.</translation>
+        </message>
+        <message>
+            <source>Close logbook</source>
+            <translation>Lukk loggboken</translation>
+        </message>
+        <message>
+            <source>Discard the unsaved QSO?</source>
+            <translation>Forkaste det ulagrede QSO-et?</translation>
+        </message>
+        <message>
+            <source>Enter the callsign, mode and frequency or band.</source>
+            <translation>Angi kallesignal, modus og frekvens eller bånd.</translation>
+        </message>
+        <message>
+            <source>Check the frequency in MHz and its band.</source>
+            <translation>Kontroller frekvensen i MHz og tilhørende bånd.</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Nullstill</translation>
+        </message>
     </context>
     <context>
         <name>QSLPrintLabelDialog</name>

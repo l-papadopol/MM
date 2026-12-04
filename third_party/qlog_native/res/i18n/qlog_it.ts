@@ -3501,6 +3501,46 @@
             <source>Enter both callsigns and the frequency or band.</source>
             <translation>Inserisci entrambi i nominativi e la frequenza o la banda.</translation>
         </message>
+        <message>
+            <source>MadModem station settings…</source>
+            <translation>Impostazioni stazione di MadModem…</translation>
+        </message>
+        <message>
+            <source>Open MadModem settings…</source>
+            <translation>Apri le impostazioni di MadModem…</translation>
+        </message>
+        <message>
+            <source>Station award references…</source>
+            <translation>Riferimenti di stazione per i diplomi…</translation>
+        </message>
+        <message>
+            <source>Set your callsign in MadModem settings.</source>
+            <translation>Imposta il tuo nominativo nelle impostazioni di MadModem.</translation>
+        </message>
+        <message>
+            <source>The active station changed. Reopen its references.</source>
+            <translation>La stazione attiva è cambiata. Riapri i riferimenti per la nuova stazione.</translation>
+        </message>
+        <message>
+            <source>Close logbook</source>
+            <translation>Chiudi registro</translation>
+        </message>
+        <message>
+            <source>Discard the unsaved QSO?</source>
+            <translation>Scartare il QSO non salvato?</translation>
+        </message>
+        <message>
+            <source>Enter the callsign, mode and frequency or band.</source>
+            <translation>Inserisci nominativo, modo e frequenza o banda.</translation>
+        </message>
+        <message>
+            <source>Check the frequency in MHz and its band.</source>
+            <translation>Verifica la frequenza in MHz e la banda corrispondente.</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>Azzera</translation>
+        </message>
     </context>
     <context>
         <name>LotwDXCCCreditDownloader</name>

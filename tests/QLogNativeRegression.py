@@ -77,6 +77,15 @@ def exercise(executable, profile):
         assert len(empty) == 1 and empty[0]["ok"], empty
         assert request("open", authenticated=False)[0].get("error")
         revision = empty[0]["revision"]
+        station = dict(station="IZ6NNH", grid="JN63", operatorName="Lucian", qth="Pesaro")
+        assert request("appearance", appearance=station) == [{"ok": True}]
+
+        def active_station():
+            with sqlite3.connect(directory / "qlog.db") as db:
+                return db.execute("SELECT callsign, locator, operator_name, qth_name FROM station_profiles "
+                                  "WHERE selected=1").fetchall()
+
+        assert active_station() == [("IZ6NNH", "JN63", "Lucian", "Pesaro")]
         for mode, callsign in (("FT8", "K1ABC"), ("FT4", "I1ABC"), ("CW", "G3XYZ"), ("RTTY", "DL1XYZ")):
             record = {
                 "call": callsign, "band": "20m", "mode": mode, "station_callsign": "IZ6NNH",
@@ -89,6 +98,9 @@ def exercise(executable, profile):
             retry = request("append", record=record)[0]
             assert first.get("count") == 1 and retry.get("count") == 0, (first, retry)
             assert first["committed"]["call"] == callsign and first["committed"]["mode"] == mode
+            assert first["committed"]["extra"]["MY_NAME_INTL"] == "Lucian"
+            assert first["committed"]["extra"]["MY_CITY_INTL"] == "Pesaro"
+            assert first["committed"]["extra"]["MY_GRIDSQUARE"] == "JN63"
             assert first["revision"] != revision
             revision = first["revision"]
         snapshot = request("snapshot")
@@ -124,7 +136,7 @@ def exercise(executable, profile):
         retry_file.write_bytes(valid + adif_record(CALL="EA2ABC", BAND="40m", MODE="CW", QSO_DATE="invalid", TIME_ON="065509"))
         assert request("migrateLegacy", path=str(retry_file))[0].get("error")
         assert len(request("snapshot")) == 7
-        retry_file.write_bytes(valid)
+        retry_file.write_bytes(valid + valid)
         assert request("migrateLegacy", path=str(retry_file)) == [{"ok": True, "count": 1}]
         new_contact = dict(records[0], call="N2ABC", extra={"APP_MADMODEM_QSO_ID": str(uuid.uuid4())})
         inserted = request("append", record=new_contact)[0]
@@ -132,6 +144,21 @@ def exercise(executable, profile):
         assert request("open", appearance={"theme": "classic_dark", "language": "it"}) == [{"ok": True}]
         assert request("appearance", appearance={"theme": "ya_nec", "language": "de"}) == [{"ok": True}]
         assert request("open", appearance={"theme": "ya_nec", "language": "de"}) == [{"ok": True}]
+        portable = dict(station, grid="JN62", qth="Portable")
+        for _ in range(2):
+            assert request("appearance", appearance=portable) == [{"ok": True}]
+        assert active_station() == [("IZ6NNH", "JN62", "Lucian", "Portable")]
+        with sqlite3.connect(directory / "qlog.db") as db:
+            assert db.execute("SELECT count(*) FROM station_profiles").fetchone()[0] == 2
+            assert db.execute("SELECT my_gridsquare, my_city_intl FROM contacts WHERE callsign='I1ABC'").fetchone() == ("JN63", "Pesaro")
+            db.execute("CREATE TRIGGER reject_test_profile BEFORE INSERT ON station_profiles WHEN NEW.callsign='BAD' "
+                       "BEGIN SELECT RAISE(ABORT,'test rollback'); END")
+        assert request("open", appearance=dict(portable, station="BAD"))[0].get("error")
+        assert active_station() == [("IZ6NNH", "JN62", "Lucian", "Portable")]
+        assert request("appearance", appearance={"station": ""}) == [{"ok": True}]
+        assert active_station() == []
+        assert request("open", appearance=station) == [{"ok": True}]
+        assert active_station() == [("IZ6NNH", "JN63", "Lucian", "Pesaro")]
         assert engine.poll() is None
     finally:
         stop(engine)
